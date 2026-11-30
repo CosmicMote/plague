@@ -87,7 +87,7 @@
     background: var(--panel-strong);
     border: 1px solid var(--border);
     border-radius: 4px;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 2px 8px var(--shadow);
     padding: 0.4rem 0.55rem;
     font-size: 0.78rem;
     font-weight: normal;

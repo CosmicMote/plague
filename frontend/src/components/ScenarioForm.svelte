@@ -6,6 +6,7 @@
   import { clone, derivedStats, fieldSpec, getPath, todayIso, validateScenario } from "../lib/scenario";
   import { sim } from "../lib/stores/sim.svelte";
   import { ui } from "../lib/stores/ui.svelte";
+  import ThemeToggle from "./ThemeToggle.svelte";
   import type { Preset, Scenario } from "../lib/types";
 
   const meta = $derived(sim.meta!);
@@ -223,6 +224,7 @@
       <button onclick={saveServer} disabled={!form.name.trim()}>Save to server</button>
       <button onclick={download}>Download JSON</button>
       {#if sim.simId}<button onclick={() => (ui.view = "main")}>Back to current run</button>{/if}
+      <ThemeToggle />
     </div>
   </header>
 
@@ -408,7 +410,7 @@
     padding-bottom: 0.2rem;
   }
   .note {
-    color: #8a3b00;
+    color: var(--note-fg);
     font-size: 0.85rem;
     margin: 0.2rem 0;
   }
@@ -470,7 +472,7 @@
   }
   .invalid input {
     border-color: var(--danger);
-    background: #fff4f4;
+    background: var(--invalid-bg);
   }
   .ages {
     align-items: start;

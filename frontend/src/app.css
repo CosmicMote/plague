@@ -1,17 +1,63 @@
 :root {
   --bg: #ffffff;
+  --fg: #1c2430;
   --panel: #f7f8fa;
   --panel-strong: #ffffff;
+  --input-bg: #ffffff;
   --border: #d6dae1;
   --muted: #5f6b7a;
   --accent: #2456a6;
+  --on-accent: #ffffff;
   --danger: #b42318;
   --chip: #eef0f3;
   --map-bg: #f3f4f6;
+  --focus: #f59e0b;
+  --shadow: rgba(0, 0, 0, 0.18);
+  /* semantic tints */
+  --ok-fg: #0b7a45;
+  --ok-strong-fg: #0b5d36;
+  --ok-bg: #d9f2e6;
+  --info-fg: #12407a;
+  --info-bg: #e3ecfb;
+  --info-banner-bg: #eaf3ff;
+  --info-border: #bcd6f7;
+  --warn-fg: #8a5a00;
+  --warn-bg: #fff5dc;
+  --note-fg: #8a3b00;
+  --invalid-bg: #fff4f4;
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
-  color: #1c2430;
+  color: var(--fg);
   background: var(--bg);
+}
+
+:root[data-theme="dark"] {
+  --bg: #15191f;
+  --fg: #e3e7ed;
+  --panel: #1c2128;
+  --panel-strong: #232932;
+  --input-bg: #1a1f26;
+  --border: #39414d;
+  --muted: #98a3b1;
+  --accent: #6d9eeb;
+  --on-accent: #0d1420;
+  --danger: #f07167;
+  --chip: #2b323c;
+  --map-bg: #111418;
+  --focus: #f5b041;
+  --shadow: rgba(0, 0, 0, 0.5);
+  --ok-fg: #5fd39a;
+  --ok-strong-fg: #8be3b6;
+  --ok-bg: #173a2a;
+  --info-fg: #a9c8f5;
+  --info-bg: #1d2f4a;
+  --info-banner-bg: #18263a;
+  --info-border: #2c4669;
+  --warn-fg: #f2c46d;
+  --warn-bg: #3a2e12;
+  --note-fg: #f0a46b;
+  --invalid-bg: #3a1d1d;
+  color-scheme: dark;
 }
 
 * {
@@ -52,7 +98,7 @@ button:disabled {
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 button.danger {
@@ -65,12 +111,12 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 3px;
   padding: 0.2rem 0.35rem;
-  background: white;
+  background: var(--input-bg);
   color: inherit;
 }
 
 :focus-visible {
-  outline: 2px solid #f59e0b;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
@@ -80,4 +126,9 @@ code {
 
 .u-legend {
   font-size: 0.75rem;
+}
+
+/* uPlot's drag-select box is a faint black; make it visible on dark backgrounds. */
+:root[data-theme="dark"] .u-select {
+  background: rgba(255, 255, 255, 0.1);
 }

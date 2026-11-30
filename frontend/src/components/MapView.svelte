@@ -2,10 +2,11 @@
   import { Deck, OrthographicView, type PickingInfo } from "@deck.gl/core";
   import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
   import { onDestroy, onMount } from "svelte";
-  import { autoMax, colorFor } from "../lib/colors";
+  import { autoMax, colorFor, MAP_PALETTE } from "../lib/colors";
   import { snakeToCamel } from "../lib/case";
   import { fmtInt, fmtNum, fmtPct } from "../lib/format";
   import { sim } from "../lib/stores/sim.svelte";
+  import { theme } from "../lib/stores/theme.svelte";
   import { ui } from "../lib/stores/ui.svelte";
   import MapLegend from "./MapLegend.svelte";
 
@@ -77,27 +78,29 @@
     const selIdx = selectedCountyIndex();
     const selState = sim.selectionScope.startsWith("state:") ? sim.selectionScope.slice(6) : null;
     const seed = sim.seedCounty;
+    const pal = MAP_PALETTE[theme.current];
     const layers: unknown[] = [
       new GeoJsonLayer({
         id: "counties",
         data: counties as never,
         filled: true,
         stroked: borderAlpha > 0,
-        getFillColor: ((f: Feature) => colorFor(vals ? vals[f.properties.index] : 0, max, scale)) as never,
-        getLineColor: [255, 255, 255, borderAlpha],
+        getFillColor: ((f: Feature) => colorFor(vals ? vals[f.properties.index] : 0, max, scale, pal.zero)) as never,
+        getLineColor: [...pal.countyLine, borderAlpha],
         lineWidthUnits: "pixels",
         getLineWidth: 0.5,
         pickable: true,
         autoHighlight: true,
         highlightColor: [255, 255, 255, 140],
-        updateTriggers: { getFillColor: [sim.metricsVersion, ui.metric, scale, max] },
+        updateTriggers: { getFillColor: [sim.metricsVersion, ui.metric, scale, max, theme.current], getLineColor: [theme.current, borderAlpha] },
       }),
       new GeoJsonLayer({
         id: "states",
         data: statesFc as never,
         filled: false,
         stroked: true,
-        getLineColor: [250, 250, 250, 220],
+        getLineColor: pal.stateLine,
+        updateTriggers: { getLineColor: theme.current },
         lineWidthUnits: "pixels",
         getLineWidth: 1,
       }),
@@ -109,7 +112,7 @@
           data: { type: "FeatureCollection", features: statesFc.features.filter((f) => f.id === selState) } as never,
           filled: false,
           stroked: true,
-          getLineColor: [0, 0, 0, 255],
+          getLineColor: pal.selected,
           lineWidthUnits: "pixels",
           getLineWidth: 3,
         }),
@@ -136,10 +139,10 @@
             getPosition: (d: { position: [number, number] }) => d.position,
             getText: (d: { text: string }) => d.text,
             getSize: 14,
-            getColor: [20, 20, 20, 255],
+            getColor: pal.labelFg,
             getPixelOffset: [0, -18],
             background: true,
-            getBackgroundColor: [255, 255, 255, 220],
+            getBackgroundColor: pal.labelBg,
             backgroundPadding: [4, 2],
             fontFamily: "system-ui, sans-serif",
           }),
@@ -153,7 +156,7 @@
           data: { type: "FeatureCollection", features: [counties.features[selIdx]] } as never,
           filled: false,
           stroked: true,
-          getLineColor: [0, 0, 0, 255],
+          getLineColor: pal.selected,
           lineWidthUnits: "pixels",
           getLineWidth: 3,
         }),
@@ -226,7 +229,7 @@
 
   $effect(() => {
     // Re-render on any input change (metrics, metric, scale, range, selection, zoom band).
-    void [sim.metricsVersion, ui.metric, ui.scale, range, sim.selectionScope, sim.seedCounty, sim.day, zoom];
+    void [sim.metricsVersion, ui.metric, ui.scale, range, sim.selectionScope, sim.seedCounty, sim.day, zoom, theme.current];
     deck?.setProps({ layers: buildLayers() as never });
   });
 
@@ -323,7 +326,7 @@
   }
   .seg button.on {
     background: var(--accent);
-    color: white;
+    color: var(--on-accent);
     border-color: var(--accent);
   }
   .legend-pos {
@@ -340,7 +343,7 @@
     padding: 0.35rem 0.5rem;
     font-size: 0.75rem;
     min-width: 220px;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    box-shadow: 0 2px 6px var(--shadow);
     z-index: 5;
   }
   .t-title {

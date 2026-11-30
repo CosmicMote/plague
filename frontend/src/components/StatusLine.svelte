@@ -68,6 +68,6 @@
     color: var(--muted);
   }
   .over {
-    color: #12407a;
+    color: var(--info-fg);
   }
 </style>

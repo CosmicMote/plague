@@ -2,6 +2,13 @@
   import { onDestroy, onMount } from "svelte";
   import uPlot from "uplot";
   import InfoTip, { type Term } from "../InfoTip.svelte";
+  import { theme } from "../../lib/stores/theme.svelte";
+
+  // Canvas colours uPlot can't take from CSS.
+  const AXIS_COLORS = {
+    light: { text: "#1c2430", grid: "rgba(0,0,0,0.07)" },
+    dark: { text: "#c9d1db", grid: "rgba(255,255,255,0.09)" },
+  };
 
   export interface Marker {
     day: number;
@@ -95,6 +102,7 @@
   function build() {
     chart?.destroy();
     const width = Math.max(200, el.clientWidth);
+    const ac = AXIS_COLORS[theme.current];
     const opts: uPlot.Options = {
       width,
       height,
@@ -102,15 +110,19 @@
       scales: { x: { time: false }, ...scales },
       // Value axes (index > 0) get compact labels (e.g. "400k") unless the caller
       // supplies its own formatter; uPlot's default "400,000" overflows the gutter.
-      axes: (axes ?? [{ label: "day", size: 30, labelSize: 14 }, { size: 56 }]).map((a, i) =>
-        i > 0 && !a.values ? { ...a, values: (_u: uPlot, vals: number[]) => vals.map((v) => fmtAxis(v)) } : a,
-      ),
+      axes: (axes ?? [{ label: "day", size: 30, labelSize: 14 }, { size: 56 }]).map((a, i) => ({
+        ...a,
+        stroke: a.stroke ?? ac.text,
+        grid: { stroke: ac.grid, ...a.grid },
+        ticks: { stroke: ac.grid, ...a.ticks },
+        ...(i > 0 && !a.values ? { values: (_u: uPlot, vals: number[]) => vals.map((v) => fmtAxis(v)) } : {}),
+      })),
       legend: { live: true },
       cursor: { drag: { x: true, y: false } },
       plugins: [markerPlugin()],
     };
     chart = new uPlot(opts, data, el);
-    builtKey = configKey;
+    builtKey = `${configKey}|${theme.current}`;
   }
 
   function fmtAxis(v: number | null): string {
@@ -137,7 +149,7 @@
     markersRef = markers;
     refLineRef = refLine;
     if (!chart) return;
-    if (configKey !== builtKey) build();
+    if (`${configKey}|${theme.current}` !== builtKey) build();
     else chart.setData(data);
   });
 </script>

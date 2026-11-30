@@ -326,14 +326,14 @@
   }
   .avail {
     font-size: 0.75rem;
-    color: #0b7a45;
+    color: var(--ok-fg);
   }
   .avail.no {
     color: var(--muted);
   }
   .warn {
-    color: #8a5a00;
-    background: #fff5dc;
+    color: var(--warn-fg);
+    background: var(--warn-bg);
     padding: 0.2rem 0.4rem;
     border-radius: 3px;
     font-size: 0.75rem;

@@ -5,6 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6' fill='%23440154'/%3E%3C/svg%3E" />
     <title>Plague — outbreak simulator</title>
+    <script>
+      // Apply the saved (or OS) theme before first paint; see src/lib/stores/theme.svelte.ts.
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem("plague.theme"); } catch (e) {}
+        if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.dataset.theme = t;
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>

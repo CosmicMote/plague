@@ -155,8 +155,8 @@
     flex: 1;
   }
   .banner {
-    background: #eaf3ff;
-    border-bottom: 1px solid #bcd6f7;
+    background: var(--info-banner-bg);
+    border-bottom: 1px solid var(--info-border);
     padding: 0.35rem 0.75rem;
     font-size: 0.85rem;
     display: flex;

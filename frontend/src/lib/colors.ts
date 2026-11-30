@@ -23,7 +23,38 @@ function buildLut(stops: string[], size = 256): Uint8Array {
 }
 
 export const VIRIDIS = buildLut(VIRIDIS_STOPS);
-export const ZERO_COLOR: [number, number, number, number] = [226, 228, 232, 255];
+type RGBA = [number, number, number, number];
+
+/** Non-data map colours per theme (the viridis ramp itself is the same in both). */
+export interface MapPalette {
+  zero: RGBA; // fill for counties with a zero value
+  countyLine: [number, number, number]; // county borders; alpha depends on zoom
+  stateLine: RGBA;
+  selected: RGBA; // outline of the selected state/county
+  labelFg: RGBA;
+  labelBg: RGBA;
+}
+
+export const MAP_PALETTE: Record<"light" | "dark", MapPalette> = {
+  light: {
+    zero: [226, 228, 232, 255],
+    countyLine: [255, 255, 255],
+    stateLine: [250, 250, 250, 220],
+    selected: [0, 0, 0, 255],
+    labelFg: [20, 20, 20, 255],
+    labelBg: [255, 255, 255, 220],
+  },
+  dark: {
+    zero: [46, 52, 61, 255],
+    countyLine: [17, 20, 24],
+    stateLine: [12, 14, 18, 230],
+    selected: [255, 255, 255, 255],
+    labelFg: [230, 233, 238, 255],
+    labelBg: [35, 41, 50, 230],
+  },
+};
+
+export const ZERO_COLOR: RGBA = MAP_PALETTE.light.zero;
 export const VIRIDIS_CSS = `linear-gradient(to right, ${VIRIDIS_STOPS.join(", ")})`;
 
 export type ScaleType = "linear" | "log";
@@ -35,8 +66,8 @@ export function normalize(v: number, max: number, scale: ScaleType): number {
   return Math.min(1, Math.max(0, t));
 }
 
-export function colorFor(v: number, max: number, scale: ScaleType): [number, number, number, number] {
-  if (!(v > 0)) return ZERO_COLOR;
+export function colorFor(v: number, max: number, scale: ScaleType, zero: RGBA = ZERO_COLOR): RGBA {
+  if (!(v > 0)) return zero;
   const i = Math.round(normalize(v, max, scale) * 255);
   return [VIRIDIS[i * 3], VIRIDIS[i * 3 + 1], VIRIDIS[i * 3 + 2], 255];
 }

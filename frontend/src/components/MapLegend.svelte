@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { VIRIDIS_CSS, ZERO_COLOR, type ScaleType } from "../lib/colors";
+  import { MAP_PALETTE, VIRIDIS_CSS, type ScaleType } from "../lib/colors";
+  import { theme } from "../lib/stores/theme.svelte";
   import { fmtNum } from "../lib/format";
 
   interface Props {
@@ -22,7 +23,7 @@
 <div class="legend" aria-label="Map legend">
   <div class="title">{label} <span class="unit">({unit}, {scale})</span></div>
   <div class="row">
-    <span class="zero" style:background="rgb({ZERO_COLOR.slice(0, 3).join(',')})" title="zero"></span>
+    <span class="zero" style:background="rgb({MAP_PALETTE[theme.current].zero.slice(0, 3).join(',')})" title="zero"></span>
     <div class="bar" style:background={VIRIDIS_CSS}></div>
   </div>
   <div class="ticks">

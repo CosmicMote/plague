@@ -3,6 +3,7 @@
   import { api, ApiError } from "../lib/api";
   import { sim } from "../lib/stores/sim.svelte";
   import { ui } from "../lib/stores/ui.svelte";
+  import ThemeToggle from "./ThemeToggle.svelte";
 
   let busy = $state(false);
   let copied = $state(false);
@@ -106,6 +107,7 @@
     {/if}
     <span class="conn" class:bad={sim.connection !== "open"} title="Live connection">{sim.connection === "open" ? "● Live" : sim.connection === "connecting" ? "○ Connecting…" : "○ Disconnected — reconnecting"}</span>
     <button onclick={newScenario}>New scenario</button>
+    <ThemeToggle />
   </div>
 </header>
 
@@ -137,22 +139,22 @@
     font-size: 0.8rem;
   }
   .badge.running {
-    background: #d9f2e6;
-    color: #0b5d36;
+    background: var(--ok-bg);
+    color: var(--ok-strong-fg);
   }
   .badge.ended {
-    background: #eee;
+    background: var(--chip);
   }
   .badge.over {
-    background: #e3ecfb;
-    color: #12407a;
+    background: var(--info-bg);
+    color: var(--info-fg);
   }
   .seed code {
     font-size: 0.85rem;
   }
   .conn {
     font-size: 0.8rem;
-    color: #0b7a45;
+    color: var(--ok-fg);
   }
   .conn.bad {
     color: var(--danger);

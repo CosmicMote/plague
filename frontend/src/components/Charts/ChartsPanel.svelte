@@ -3,11 +3,12 @@
   import { snakeToCamel } from "../../lib/case";
   import { normalizeSeries, scopeKind, smooth7 } from "../../lib/series";
   import { sim } from "../../lib/stores/sim.svelte";
+  import { theme } from "../../lib/stores/theme.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
   import InfoTip, { type Term } from "../InfoTip.svelte";
 
-  // Okabe-Ito colour-blind-safe palette.
-  const C = {
+  // Okabe-Ito colour-blind-safe palette ("black" is the neutral ink, lightened in dark mode).
+  const C = $derived({
     orange: "#E69F00",
     sky: "#56B4E9",
     green: "#009E73",
@@ -15,8 +16,8 @@
     blue: "#0072B2",
     red: "#D55E00",
     purple: "#CC79A7",
-    black: "#333333",
-  };
+    black: theme.current === "dark" ? "#d6dbe2" : "#333333",
+  });
 
   // Glossary shown from the ⓘ icons next to chart titles.
   const G = {
