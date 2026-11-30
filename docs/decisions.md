@@ -1,0 +1,50 @@
+# Implementation decisions
+
+Choices made where SPEC.md was silent, ambiguous, or (after discussion with the owner) changed.
+
+## Agreed with the owner before implementation (2026-11-29)
+
+1. **Daily transition probability is `p = 1/duration`** (geometric residence with mean exactly
+   the configured duration) instead of `1 − e^{−rate}`. With `1 − e^{−r}` the mean daily-step
+   residence is `1/p ≈ duration + 0.5` days, which makes the realized R0 ~10% above the
+   calibrated value and breaks the final-size test. Duration ranges all have minimum 1 day, so
+   `p ≤ 1`. The force of infection still uses `p_inf = 1 − exp(−λ)`.
+2. **County history stores 8 float32 fields per county per day** (instead of 4 int32) so county
+   charts have everything they need and deterministic-mode fractions are kept (~180 MB at 1,825
+   days).
+3. **Air travel**: gravity fallback by default from FAA CY2019 enplanements (2020–21 traffic was
+   pandemic-depressed); a manually downloaded BTS file is used if present.
+4. **Prem 75+** contact rates are used for both 65–79's 75–79 part and 80+. The Prem matrix is
+   made reciprocal before aggregation.
+5. **Detection delay** multiplies the symptomatic isolation effect by `exp(−γ·delay)` (probability
+   a case is still infectious when detected), in addition to the ramp.
+6. **Ia reduction** combines screening and tracing as `1 − (1 − screening)(1 − tracing)`; tracing
+   also applies to E when `ε_E > 0`. Tracing capacity ratio is computed per intervention scope.
+7. **Outbreak over (deterministic mode)**: national `E+Ia+Is+H < 1`. In stochastic mode exactly 0.
+   For tests/arrival times a county counts as "infected" at ≥ 1 cumulative infection.
+8. **Monotonicity tests** use interventions that stay on to the end of the run.
+9. Initial infected are split across ages by largest remainder; initial immune counts are
+   rounded to integers per county/age (stochastic mode).
+10. "Disabling the severity signal" (test 12.12) = `voluntary_max_reduction = 0`.
+11. Binary county-metric frames are **metric-major** (`[metric][county]`).
+12. RNG: the sequence of generator calls per tick is fixed. NumPy's binomial sampler consumes a
+    data-dependent number of underlying random bits, which is still a pure function of the
+    state, so runs remain reproducible.
+
+## Data pipeline
+
+- `pyreadr` is not needed: Prem et al. publish the 2021 matrices as CSV too.
+- Census refuses the all-states population CSV to scripted clients; the 49 per-state files are
+  fetched instead (same data).
+- `fetch.py` uses an honest User-Agent. faa.gov refuses it, so the FAA enplanements file is a
+  manual download (instructions printed). We do not impersonate a browser.
+- **Connecticut**: ACS 2016–2020 commuting uses planning regions. Crosswalked to the 8 2020
+  counties by town population using Census's town crosswalk (see docs/data.md).
+- Airports matched FAA LID → IATA → `K`+code → keywords (handles renamed codes, e.g. PBI→DJT).
+- Gravity model: γ = 1, zero flow for airport pairs < 150 km apart; total scaled to enplanements.
+  The air volume used at runtime is `0.65 × enplanements` one-way OD trips per year (illustrative:
+  removes connecting/international passengers). Hubs are still overweighted by gravity on
+  enplanements; documented limitation.
+- Remote counties (no airport within 150 km, 786 counties) use their nearest airport with
+  participation weight `exp(−(d − 150)/100)`.
+- Commuting to workplaces outside the continental US (~99k workers) is dropped.

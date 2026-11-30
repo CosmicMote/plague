@@ -1,0 +1,1202 @@
+[
+ {
+  "code": "ATL",
+  "name": "Hartsfield Jackson Atlanta International Airport",
+  "lat": 33.6367,
+  "lon": -84.428101,
+  "annual_pax": 53505795.0,
+  "county_index": 388
+ },
+ {
+  "code": "LAX",
+  "name": "Los Angeles International Airport",
+  "lat": 33.942501,
+  "lon": -118.407997,
+  "annual_pax": 42939104.0,
+  "county_index": 175
+ },
+ {
+  "code": "ORD",
+  "name": "Chicago O'Hare International Airport",
+  "lat": 41.9786,
+  "lon": -87.9048,
+  "annual_pax": 40871223.0,
+  "county_index": 576
+ },
+ {
+  "code": "DFW",
+  "name": "Dallas Fort Worth International Airport",
+  "lat": 32.896801,
+  "lon": -97.038002,
+  "annual_pax": 35778573.0,
+  "county_index": 2708
+ },
+ {
+  "code": "DEN",
+  "name": "Denver International Airport",
+  "lat": 39.860027,
+  "lon": -104.673792,
+  "annual_pax": 33592945.0,
+  "county_index": 231
+ },
+ {
+  "code": "JFK",
+  "name": "John F. Kennedy International Airport",
+  "lat": 40.639447,
+  "lon": -73.779317,
+  "annual_pax": 31036655.0,
+  "county_index": 1834
+ },
+ {
+  "code": "SFO",
+  "name": "San Francisco International Airport",
+  "lat": 37.619806,
+  "lon": -122.374821,
+  "annual_pax": 27779230.0,
+  "county_index": 197
+ },
+ {
+  "code": "SEA",
+  "name": "Seattle\u2013Tacoma International Airport",
+  "lat": 47.447943,
+  "lon": -122.310276,
+  "annual_pax": 25001762.0,
+  "county_index": 2935
+ },
+ {
+  "code": "LAS",
+  "name": "Harry Reid International Airport",
+  "lat": 36.083361,
+  "lon": -115.151817,
+  "annual_pax": 24728361.0,
+  "county_index": 1714
+ },
+ {
+  "code": "MCO",
+  "name": "Orlando International Airport",
+  "lat": 28.429399490356445,
+  "lon": -81.30899810791016,
+  "annual_pax": 24562271.0,
+  "county_index": 338
+ },
+ {
+  "code": "CLT",
+  "name": "Charlotte Douglas International Airport",
+  "lat": 35.2140007019043,
+  "lon": -80.94309997558594,
+  "annual_pax": 24199688.0,
+  "county_index": 1915
+ },
+ {
+  "code": "EWR",
+  "name": "Newark Liberty International Airport",
+  "lat": 40.6894,
+  "lon": -74.170545,
+  "annual_pax": 23160763.0,
+  "county_index": 1746
+ },
+ {
+  "code": "PHX",
+  "name": "Phoenix Sky Harbor International Airport",
+  "lat": 33.435302,
+  "lon": -112.005905,
+  "annual_pax": 22433552.0,
+  "county_index": 74
+ },
+ {
+  "code": "IAH",
+  "name": "George Bush Intercontinental Airport",
+  "lat": 29.9844,
+  "lon": -95.3414,
+  "annual_pax": 21905309.0,
+  "county_index": 2589
+ },
+ {
+  "code": "MIA",
+  "name": "Miami International Airport",
+  "lat": 25.796011,
+  "lon": -80.289751,
+  "annual_pax": 21421031.0,
+  "county_index": 333
+ },
+ {
+  "code": "BOS",
+  "name": "Boston Logan International Airport",
+  "lat": 42.36197,
+  "lon": -71.0079,
+  "annual_pax": 20699377.0,
+  "county_index": 1195
+ },
+ {
+  "code": "MSP",
+  "name": "Minneapolis\u2013Saint Paul International Airport / Wold\u2013Chamberlain Field",
+  "lat": 44.880081,
+  "lon": -93.221741,
+  "annual_pax": 19192917.0,
+  "county_index": 1306
+ },
+ {
+  "code": "DTW",
+  "name": "Detroit Metropolitan Wayne County Airport",
+  "lat": 42.21377,
+  "lon": -83.353786,
+  "annual_pax": 18143040.0,
+  "county_index": 1278
+ },
+ {
+  "code": "FLL",
+  "name": "Fort Lauderdale Hollywood International Airport",
+  "lat": 26.072599,
+  "lon": -80.152702,
+  "annual_pax": 17950989.0,
+  "county_index": 296
+ },
+ {
+  "code": "PHL",
+  "name": "Philadelphia International Airport",
+  "lat": 39.871899,
+  "lon": -75.241096,
+  "annual_pax": 16006389.0,
+  "county_index": 2232
+ },
+ {
+  "code": "LGA",
+  "name": "LaGuardia Airport",
+  "lat": 40.777199,
+  "lon": -73.872597,
+  "annual_pax": 15393601.0,
+  "county_index": 1834
+ },
+ {
+  "code": "BWI",
+  "name": "Baltimore/Washington International Thurgood Marshall Airport",
+  "lat": 39.1754,
+  "lon": -76.668297,
+  "annual_pax": 13284687.0,
+  "county_index": 1160
+ },
+ {
+  "code": "SLC",
+  "name": "Salt Lake City International Airport",
+  "lat": 40.78886,
+  "lon": -111.979866,
+  "annual_pax": 12840841.0,
+  "county_index": 2760
+ },
+ {
+  "code": "SAN",
+  "name": "San Diego International Airport",
+  "lat": 32.733601,
+  "lon": -117.190002,
+  "annual_pax": 12648692.0,
+  "county_index": 193
+ },
+ {
+  "code": "IAD",
+  "name": "Washington Dulles International Airport",
+  "lat": 38.9445,
+  "lon": -77.455803,
+  "annual_pax": 11884117.0,
+  "county_index": 2838
+ },
+ {
+  "code": "DCA",
+  "name": "Ronald Reagan Washington National Airport",
+  "lat": 38.8521,
+  "lon": -77.037697,
+  "annual_pax": 11595454.0,
+  "county_index": 290
+ },
+ {
+  "code": "TPA",
+  "name": "Tampa International Airport",
+  "lat": 27.9755,
+  "lon": -82.533203,
+  "annual_pax": 10978756.0,
+  "county_index": 318
+ },
+ {
+  "code": "MDW",
+  "name": "Chicago Midway International Airport",
+  "lat": 41.785999,
+  "lon": -87.752403,
+  "annual_pax": 10081781.0,
+  "county_index": 576
+ },
+ {
+  "code": "PDX",
+  "name": "Portland International Airport",
+  "lat": 45.588699,
+  "lon": -122.598,
+  "annual_pax": 9797408.0,
+  "county_index": 2199
+ },
+ {
+  "code": "BNA",
+  "name": "Nashville International Airport",
+  "lat": 36.1245,
+  "lon": -86.6782,
+  "annual_pax": 8935654.0,
+  "county_index": 2412
+ },
+ {
+  "code": "AUS",
+  "name": "Austin Bergstrom International Airport",
+  "lat": 30.197535,
+  "lon": -97.662015,
+  "annual_pax": 8507410.0,
+  "county_index": 2715
+ },
+ {
+  "code": "DAL",
+  "name": "Dallas Love Field",
+  "lat": 32.844776,
+  "lon": -96.847653,
+  "annual_pax": 8080506.0,
+  "county_index": 2545
+ },
+ {
+  "code": "STL",
+  "name": "St. Louis Lambert International Airport",
+  "lat": 38.748697,
+  "lon": -90.370003,
+  "annual_pax": 7773759.0,
+  "county_index": 1544
+ },
+ {
+  "code": "SJC",
+  "name": "Mineta San Jose International Airport",
+  "lat": 37.362452,
+  "lon": -121.929188,
+  "annual_pax": 7688152.0,
+  "county_index": 199
+ },
+ {
+  "code": "HOU",
+  "name": "William P. Hobby Airport",
+  "lat": 29.645336,
+  "lon": -95.276812,
+  "annual_pax": 7069614.0,
+  "county_index": 2589
+ },
+ {
+  "code": "RDU",
+  "name": "Raleigh-Durham International Airport",
+  "lat": 35.878659,
+  "lon": -78.7873,
+  "annual_pax": 6919429.0,
+  "county_index": 1947
+ },
+ {
+  "code": "MSY",
+  "name": "Louis Armstrong New Orleans International Airport",
+  "lat": 29.993401,
+  "lon": -90.264673,
+  "annual_pax": 6874111.0,
+  "county_index": 1104
+ },
+ {
+  "code": "OAK",
+  "name": "Oakland San Francisco Bay Airport",
+  "lat": 37.720085,
+  "lon": -122.221184,
+  "annual_pax": 6560230.0,
+  "county_index": 157
+ },
+ {
+  "code": "SMF",
+  "name": "Sacramento International Airport",
+  "lat": 38.6954,
+  "lon": -121.591003,
+  "annual_pax": 6454413.0,
+  "county_index": 190
+ },
+ {
+  "code": "MCI",
+  "name": "Kansas City International Airport",
+  "lat": 39.301699,
+  "lon": -94.713893,
+  "annual_pax": 5759419.0,
+  "county_index": 1531
+ },
+ {
+  "code": "SNA",
+  "name": "John Wayne Orange County International Airport",
+  "lat": 33.675063,
+  "lon": -117.869281,
+  "annual_pax": 5153276.0,
+  "county_index": 186
+ },
+ {
+  "code": "RSW",
+  "name": "Southwest Florida International Airport",
+  "lat": 26.534685,
+  "lon": -81.752816,
+  "annual_pax": 5044024.0,
+  "county_index": 325
+ },
+ {
+  "code": "SAT",
+  "name": "San Antonio International Airport",
+  "lat": 29.533701,
+  "lon": -98.469803,
+  "annual_pax": 5022980.0,
+  "county_index": 2503
+ },
+ {
+  "code": "CLE",
+  "name": "Cleveland Hopkins International Airport",
+  "lat": 41.411701,
+  "lon": -81.8498,
+  "annual_pax": 4894541.0,
+  "county_index": 2026
+ },
+ {
+  "code": "PIT",
+  "name": "Pittsburgh International Airport",
+  "lat": 40.491501,
+  "lon": -80.232903,
+  "annual_pax": 4715947.0,
+  "county_index": 2211
+ },
+ {
+  "code": "IND",
+  "name": "Indianapolis International Airport",
+  "lat": 39.7173,
+  "lon": -86.294403,
+  "annual_pax": 4709183.0,
+  "county_index": 711
+ },
+ {
+  "code": "CVG",
+  "name": "Cincinnati Northern Kentucky International Airport",
+  "lat": 39.048801,
+  "lon": -84.667801,
+  "annual_pax": 4413457.0,
+  "county_index": 966
+ },
+ {
+  "code": "CMH",
+  "name": "John Glenn Columbus International Airport",
+  "lat": 39.998001,
+  "lon": -82.891899,
+  "annual_pax": 4172067.0,
+  "county_index": 2033
+ },
+ {
+  "code": "JAX",
+  "name": "Jacksonville International Airport",
+  "lat": 30.492469,
+  "lon": -81.687813,
+  "annual_pax": 3479923.0,
+  "county_index": 305
+ },
+ {
+  "code": "PBI",
+  "name": "President Donald J. Trump International Airport",
+  "lat": 26.683201,
+  "lon": -80.095596,
+  "annual_pax": 3460429.0,
+  "county_index": 340
+ },
+ {
+  "code": "MKE",
+  "name": "General Mitchell International Airport",
+  "lat": 42.947201,
+  "lon": -87.896599,
+  "annual_pax": 3374073.0,
+  "county_index": 3053
+ },
+ {
+  "code": "BDL",
+  "name": "Bradley International Airport",
+  "lat": 41.938555,
+  "lon": -72.688016,
+  "annual_pax": 3323614.0,
+  "county_index": 280
+ },
+ {
+  "code": "BUR",
+  "name": "Hollywood Burbank/Bob Hope Airport",
+  "lat": 34.202834,
+  "lon": -118.35805,
+  "annual_pax": 2988720.0,
+  "county_index": 175
+ },
+ {
+  "code": "ONT",
+  "name": "Ontario International Airport",
+  "lat": 34.056,
+  "lon": -117.600998,
+  "annual_pax": 2723002.0,
+  "county_index": 192
+ },
+ {
+  "code": "ABQ",
+  "name": "Albuquerque International Sunport",
+  "lat": 35.039976,
+  "lon": -106.608925,
+  "annual_pax": 2641450.0,
+  "county_index": 1761
+ },
+ {
+  "code": "BUF",
+  "name": "Buffalo Niagara International Airport",
+  "lat": 42.940498,
+  "lon": -78.732201,
+  "annual_pax": 2459199.0,
+  "county_index": 1808
+ },
+ {
+  "code": "OMA",
+  "name": "Eppley Airfield",
+  "lat": 41.3032,
+  "lon": -95.894096,
+  "annual_pax": 2455274.0,
+  "county_index": 832
+ },
+ {
+  "code": "CHS",
+  "name": "Charleston International Airport",
+  "lat": 32.896159,
+  "lon": -80.038151,
+  "annual_pax": 2375868.0,
+  "county_index": 2291
+ },
+ {
+  "code": "MEM",
+  "name": "Frederick W. Smith International Airport",
+  "lat": 35.043845,
+  "lon": -89.97634,
+  "annual_pax": 2318442.0,
+  "county_index": 2472
+ },
+ {
+  "code": "RIC",
+  "name": "Richmond International Airport",
+  "lat": 37.505199,
+  "lon": -77.319702,
+  "annual_pax": 2190907.0,
+  "county_index": 2828
+ },
+ {
+  "code": "RNO",
+  "name": "Reno Tahoe International Airport",
+  "lat": 39.4991,
+  "lon": -119.767998,
+  "annual_pax": 2162250.0,
+  "county_index": 1727
+ },
+ {
+  "code": "OKC",
+  "name": "OKC Will Rogers World Airport",
+  "lat": 35.393388,
+  "lon": -97.598248,
+  "annual_pax": 2142156.0,
+  "county_index": 2151
+ },
+ {
+  "code": "BOI",
+  "name": "Boise Air Terminal/Gowen Field",
+  "lat": 43.5644,
+  "lon": -116.223,
+  "annual_pax": 2057750.0,
+  "county_index": 517
+ },
+ {
+  "code": "SDF",
+  "name": "Louisville Muhammad Ali International Airport",
+  "lat": 38.1706,
+  "lon": -85.735076,
+  "annual_pax": 2043525.0,
+  "county_index": 1014
+ },
+ {
+  "code": "ORF",
+  "name": "Norfolk International Airport",
+  "lat": 36.895341,
+  "lon": -76.201,
+  "annual_pax": 1990864.0,
+  "county_index": 2904
+ },
+ {
+  "code": "PVD",
+  "name": "Rhode Island T. F. Green International Airport",
+  "lat": 41.725038,
+  "lon": -71.425668,
+  "annual_pax": 1969775.0,
+  "county_index": 2278
+ },
+ {
+  "code": "GEG",
+  "name": "Spokane International Airport",
+  "lat": 47.6199,
+  "lon": -117.533997,
+  "annual_pax": 1944393.0,
+  "county_index": 2950
+ },
+ {
+  "code": "TUS",
+  "name": "Tucson International Airport",
+  "lat": 32.115004,
+  "lon": -110.938053,
+  "annual_pax": 1849081.0,
+  "county_index": 77
+ },
+ {
+  "code": "GRR",
+  "name": "Gerald R. Ford International Airport",
+  "lat": 42.880798,
+  "lon": -85.522797,
+  "annual_pax": 1786803.0,
+  "county_index": 1237
+ },
+ {
+  "code": "LGB",
+  "name": "Long Beach International Airport",
+  "lat": 33.816523,
+  "lon": -118.149891,
+  "annual_pax": 1752283.0,
+  "county_index": 175
+ },
+ {
+  "code": "ELP",
+  "name": "El Paso International Airport",
+  "lat": 31.809908,
+  "lon": -106.375607,
+  "annual_pax": 1745770.0,
+  "county_index": 2559
+ },
+ {
+  "code": "SFB",
+  "name": "Orlando Sanford International Airport",
+  "lat": 28.774277,
+  "lon": -81.234626,
+  "annual_pax": 1601614.0,
+  "county_index": 349
+ },
+ {
+  "code": "BHM",
+  "name": "Birmingham-Shuttlesworth International Airport",
+  "lat": 33.562877,
+  "lon": -86.750712,
+  "annual_pax": 1516075.0,
+  "county_index": 36
+ },
+ {
+  "code": "TUL",
+  "name": "Tulsa International Airport",
+  "lat": 36.197084,
+  "lon": -95.886225,
+  "annual_pax": 1507756.0,
+  "county_index": 2168
+ },
+ {
+  "code": "ALB",
+  "name": "Albany International Airport",
+  "lat": 42.748299,
+  "lon": -73.801697,
+  "annual_pax": 1496492.0,
+  "county_index": 1794
+ },
+ {
+  "code": "SAV",
+  "name": "Savannah Hilton Head International Airport",
+  "lat": 32.126591,
+  "lon": -81.19998,
+  "annual_pax": 1461360.0,
+  "county_index": 382
+ },
+ {
+  "code": "DSM",
+  "name": "Des Moines International Airport",
+  "lat": 41.534027,
+  "lon": -93.656719,
+  "annual_pax": 1427035.0,
+  "county_index": 831
+ },
+ {
+  "code": "PSP",
+  "name": "Palm Springs International Airport",
+  "lat": 33.8297,
+  "lon": -116.507004,
+  "annual_pax": 1309170.0,
+  "county_index": 189
+ },
+ {
+  "code": "MYR",
+  "name": "Myrtle Beach International Airport",
+  "lat": 33.679699,
+  "lon": -78.928299,
+  "annual_pax": 1285200.0,
+  "county_index": 2307
+ },
+ {
+  "code": "GSP",
+  "name": "Greenville-Spartanburg International Airport",
+  "lat": 34.895699,
+  "lon": -82.218903,
+  "annual_pax": 1276678.0,
+  "county_index": 2323
+ },
+ {
+  "code": "ROC",
+  "name": "Frederick Douglass Greater Rochester International Airport",
+  "lat": 43.1189,
+  "lon": -77.672401,
+  "annual_pax": 1276643.0,
+  "county_index": 1821
+ },
+ {
+  "code": "SYR",
+  "name": "Syracuse Hancock International Airport",
+  "lat": 43.11119842529297,
+  "lon": -76.1063003540039,
+  "annual_pax": 1271872.0,
+  "county_index": 1827
+ },
+ {
+  "code": "TYS",
+  "name": "McGhee Tyson Airport",
+  "lat": 35.811001,
+  "lon": -83.994003,
+  "annual_pax": 1240311.0,
+  "county_index": 2398
+ },
+ {
+  "code": "MSN",
+  "name": "Dane County Regional Truax Field",
+  "lat": 43.1399,
+  "lon": -89.337502,
+  "annual_pax": 1162024.0,
+  "county_index": 3025
+ },
+ {
+  "code": "PIE",
+  "name": "St. Petersburg Clearwater International Airport",
+  "lat": 27.9102,
+  "lon": -82.687401,
+  "annual_pax": 1143483.0,
+  "county_index": 342
+ },
+ {
+  "code": "PNS",
+  "name": "Pensacola International Airport",
+  "lat": 30.472718,
+  "lon": -87.186639,
+  "annual_pax": 1098889.0,
+  "county_index": 306
+ },
+ {
+  "code": "PWM",
+  "name": "Portland International Jetport",
+  "lat": 43.646198,
+  "lon": -70.309303,
+  "annual_pax": 1088728.0,
+  "county_index": 1145
+ },
+ {
+  "code": "LIT",
+  "name": "Bill & Hillary Clinton National Airport/Adams Field",
+  "lat": 34.729222,
+  "lon": -92.223591,
+  "annual_pax": 1086740.0,
+  "county_index": 141
+ },
+ {
+  "code": "GSO",
+  "name": "Piedmont Triad International Airport",
+  "lat": 36.09937,
+  "lon": -79.937262,
+  "annual_pax": 1076876.0,
+  "county_index": 1896
+ },
+ {
+  "code": "SRQ",
+  "name": "Sarasota Bradenton International Airport",
+  "lat": 27.394631,
+  "lon": -82.554359,
+  "annual_pax": 977530.0,
+  "county_index": 330
+ },
+ {
+  "code": "FAT",
+  "name": "Fresno Yosemite International Airport",
+  "lat": 36.775767,
+  "lon": -119.718018,
+  "annual_pax": 966607.0,
+  "county_index": 166
+ },
+ {
+  "code": "XNA",
+  "name": "Northwest Arkansas National Airport",
+  "lat": 36.281898,
+  "lon": -94.306801,
+  "annual_pax": 891237.0,
+  "county_index": 85
+ },
+ {
+  "code": "IWA",
+  "name": "Mesa Gateway Airport",
+  "lat": 33.3078,
+  "lon": -111.654999,
+  "annual_pax": 881855.0,
+  "county_index": 74
+ },
+ {
+  "code": "HPN",
+  "name": "Westchester County Airport",
+  "lat": 41.06700134277344,
+  "lon": -73.70760345458984,
+  "annual_pax": 872023.0,
+  "county_index": 1853
+ },
+ {
+  "code": "ICT",
+  "name": "Wichita Dwight D. Eisenhower National Airport",
+  "lat": 37.650314,
+  "lon": -97.428583,
+  "annual_pax": 856088.0,
+  "county_index": 940
+ },
+ {
+  "code": "MHT",
+  "name": "Manchester-Boston Regional Airport",
+  "lat": 42.932598,
+  "lon": -71.435699,
+  "annual_pax": 852321.0,
+  "county_index": 1737
+ },
+ {
+  "code": "DAY",
+  "name": "James M. Cox Dayton International Airport",
+  "lat": 39.902401,
+  "lon": -84.219398,
+  "annual_pax": 845776.0,
+  "county_index": 2065
+ },
+ {
+  "code": "COS",
+  "name": "Colorado Springs Airport",
+  "lat": 38.805801,
+  "lon": -104.700996,
+  "annual_pax": 828429.0,
+  "county_index": 236
+ },
+ {
+  "code": "PGD",
+  "name": "Punta Gorda Airport",
+  "lat": 26.9202,
+  "lon": -81.990501,
+  "annual_pax": 821557.0,
+  "county_index": 298
+ },
+ {
+  "code": "VPS",
+  "name": "Destin-Fort Walton Beach Airport",
+  "lat": 30.481315,
+  "lon": -86.515839,
+  "annual_pax": 813600.0,
+  "county_index": 336
+ },
+ {
+  "code": "AVL",
+  "name": "Asheville Regional Airport",
+  "lat": 35.435488,
+  "lon": -82.541853,
+  "annual_pax": 810548.0,
+  "county_index": 1866
+ },
+ {
+  "code": "BZN",
+  "name": "Bozeman Yellowstone International Airport",
+  "lat": 45.778853,
+  "lon": -111.153711,
+  "annual_pax": 785585.0,
+  "county_index": 1579
+ },
+ {
+  "code": "ISP",
+  "name": "Long Island MacArthur Airport",
+  "lat": 40.796324,
+  "lon": -73.101703,
+  "annual_pax": 774374.0,
+  "county_index": 1845
+ },
+ {
+  "code": "MDT",
+  "name": "Harrisburg International Airport",
+  "lat": 40.192838,
+  "lon": -76.762333,
+  "annual_pax": 746369.0,
+  "county_index": 2231
+ },
+ {
+  "code": "LEX",
+  "name": "Blue Grass Airport",
+  "lat": 38.035066,
+  "lon": -84.606738,
+  "annual_pax": 706957.0,
+  "county_index": 992
+ },
+ {
+  "code": "HSV",
+  "name": "Huntsville International Airport",
+  "lat": 34.636244,
+  "lon": -86.774378,
+  "annual_pax": 702574.0,
+  "county_index": 44
+ },
+ {
+  "code": "BTV",
+  "name": "Patrick Leahy Burlington International Airport",
+  "lat": 44.471901,
+  "lon": -73.153297,
+  "annual_pax": 687436.0,
+  "county_index": 2775
+ },
+ {
+  "code": "MAF",
+  "name": "Midland International Air and Space Port",
+  "lat": 31.942499,
+  "lon": -102.202003,
+  "annual_pax": 672382.0,
+  "county_index": 2653
+ },
+ {
+  "code": "CID",
+  "name": "The Eastern Iowa Airport",
+  "lat": 41.884701,
+  "lon": -91.7108,
+  "annual_pax": 672193.0,
+  "county_index": 811
+ },
+ {
+  "code": "CAE",
+  "name": "Columbia Metropolitan Airport",
+  "lat": 33.938172,
+  "lon": -81.123022,
+  "annual_pax": 642028.0,
+  "county_index": 2313
+ },
+ {
+  "code": "ECP",
+  "name": "Northwest Florida Beaches International Airport",
+  "lat": 30.357106,
+  "lon": -85.795414,
+  "annual_pax": 621406.0,
+  "county_index": 293
+ },
+ {
+  "code": "EUG",
+  "name": "Eugene Airport",
+  "lat": 44.124599,
+  "lon": -123.211998,
+  "annual_pax": 596156.0,
+  "county_index": 2193
+ },
+ {
+  "code": "SGF",
+  "name": "Springfield Branson National Airport",
+  "lat": 37.245047,
+  "lon": -93.388596,
+  "annual_pax": 585164.0,
+  "county_index": 1487
+ },
+ {
+  "code": "FSD",
+  "name": "Sioux Falls Regional Airport",
+  "lat": 43.585463,
+  "lon": -96.741152,
+  "annual_pax": 576354.0,
+  "county_index": 2376
+ },
+ {
+  "code": "CHA",
+  "name": "Chattanooga Metropolitan Airport (Lovell Field)",
+  "lat": 35.035301,
+  "lon": -85.203796,
+  "annual_pax": 553142.0,
+  "county_index": 2426
+ },
+ {
+  "code": "JAN",
+  "name": "Jackson-Medgar Wiley Evers International Airport",
+  "lat": 32.311199,
+  "lon": -90.075897,
+  "annual_pax": 549007.0,
+  "county_index": 1427
+ },
+ {
+  "code": "ILM",
+  "name": "Wilmington International Airport",
+  "lat": 34.272345,
+  "lon": -77.905117,
+  "annual_pax": 539454.0,
+  "county_index": 1920
+ },
+ {
+  "code": "ACY",
+  "name": "Atlantic City International Airport",
+  "lat": 39.456201,
+  "lon": -74.577511,
+  "annual_pax": 529773.0,
+  "county_index": 1740
+ },
+ {
+  "code": "MFR",
+  "name": "Rogue Valley International-Medford Airport",
+  "lat": 42.374199,
+  "lon": -122.873001,
+  "annual_pax": 528362.0,
+  "county_index": 2188
+ },
+ {
+  "code": "LBB",
+  "name": "Lubbock Preston Smith International Airport",
+  "lat": 33.663601,
+  "lon": -101.822998,
+  "annual_pax": 520181.0,
+  "county_index": 2640
+ },
+ {
+  "code": "SBA",
+  "name": "Santa Barbara Municipal Airport",
+  "lat": 34.426201,
+  "lon": -119.839996,
+  "annual_pax": 510141.0,
+  "county_index": 198
+ },
+ {
+  "code": "EYW",
+  "name": "Key West International Airport",
+  "lat": 24.556119,
+  "lon": -81.759579,
+  "annual_pax": 497656.0,
+  "county_index": 334
+ },
+ {
+  "code": "RDM",
+  "name": "Roberts Field",
+  "lat": 44.254101,
+  "lon": -121.150002,
+  "annual_pax": 482676.0,
+  "county_index": 2182
+ },
+ {
+  "code": "FAR",
+  "name": "Hector International Airport",
+  "lat": 46.9207,
+  "lon": -96.815804,
+  "annual_pax": 480776.0,
+  "county_index": 1964
+ },
+ {
+  "code": "BIL",
+  "name": "Billings Logan International Airport",
+  "lat": 45.808932,
+  "lon": -108.541242,
+  "annual_pax": 468888.0,
+  "county_index": 1619
+ },
+ {
+  "code": "TTN",
+  "name": "Trenton Mercer Airport",
+  "lat": 40.276699,
+  "lon": -74.813499,
+  "annual_pax": 462173.0,
+  "county_index": 1750
+ },
+ {
+  "code": "MSO",
+  "name": "Missoula Montana Airport",
+  "lat": 46.915816,
+  "lon": -114.091107,
+  "annual_pax": 453754.0,
+  "county_index": 1595
+ },
+ {
+  "code": "JAC",
+  "name": "Jackson Hole Airport",
+  "lat": 43.6073,
+  "lon": -110.737999,
+  "annual_pax": 444047.0,
+  "county_index": 3104
+ },
+ {
+  "code": "PSC",
+  "name": "Tri Cities Airport",
+  "lat": 46.264702,
+  "lon": -119.119003,
+  "annual_pax": 438015.0,
+  "county_index": 2929
+ },
+ {
+  "code": "ABE",
+  "name": "Lehigh Valley International Airport",
+  "lat": 40.651773,
+  "lon": -75.442797,
+  "annual_pax": 434007.0,
+  "county_index": 2257
+ },
+ {
+  "code": "MFE",
+  "name": "McAllen Miller International Airport",
+  "lat": 26.176141,
+  "lon": -98.237965,
+  "annual_pax": 422434.0,
+  "county_index": 2596
+ },
+ {
+  "code": "SBN",
+  "name": "South Bend International Airport",
+  "lat": 41.708304,
+  "lon": -86.316922,
+  "annual_pax": 416140.0,
+  "county_index": 733
+ },
+ {
+  "code": "TLH",
+  "name": "Tallahassee International Airport",
+  "lat": 30.401209,
+  "lon": -84.35433,
+  "annual_pax": 415272.0,
+  "county_index": 326
+ },
+ {
+  "code": "CAK",
+  "name": "Akron Canton Regional Airport",
+  "lat": 40.916099548339844,
+  "lon": -81.44219970703125,
+  "annual_pax": 407646.0,
+  "county_index": 2085
+ },
+ {
+  "code": "FWA",
+  "name": "Fort Wayne International Airport",
+  "lat": 40.978896,
+  "lon": -85.194465,
+  "annual_pax": 402400.0,
+  "county_index": 664
+ },
+ {
+  "code": "BTR",
+  "name": "Baton Rouge Metropolitan Airport",
+  "lat": 30.533199,
+  "lon": -91.149597,
+  "annual_pax": 399591.0,
+  "county_index": 1095
+ },
+ {
+  "code": "PAE",
+  "name": "Seattle Paine Field International Airport",
+  "lat": 47.9063,
+  "lon": -122.281998,
+  "annual_pax": 389778.0,
+  "county_index": 2949
+ },
+ {
+  "code": "CHO",
+  "name": "Charlottesville Albemarle Airport",
+  "lat": 38.13859939575195,
+  "lon": -78.4529037475586,
+  "annual_pax": 387922.0,
+  "county_index": 2787
+ },
+ {
+  "code": "ATW",
+  "name": "Appleton International Airport",
+  "lat": 44.258515,
+  "lon": -88.519,
+  "annual_pax": 386737.0,
+  "county_index": 3057
+ },
+ {
+  "code": "GPT",
+  "name": "Gulfport Biloxi International Airport",
+  "lat": 30.405582,
+  "lon": -89.069836,
+  "annual_pax": 378638.0,
+  "county_index": 1390
+ },
+ {
+  "code": "ROA",
+  "name": "Roanoke\u2013Blacksburg Regional Airport",
+  "lat": 37.3255,
+  "lon": -79.975403,
+  "annual_pax": 361131.0,
+  "county_index": 2911
+ },
+ {
+  "code": "GPI",
+  "name": "Glacier Park International Airport",
+  "lat": 48.310501,
+  "lon": -114.255997,
+  "annual_pax": 356454.0,
+  "county_index": 1578
+ },
+ {
+  "code": "MLI",
+  "name": "Quad City International Airport",
+  "lat": 41.448502,
+  "lon": -90.5075,
+  "annual_pax": 355626.0,
+  "county_index": 641
+ },
+ {
+  "code": "AMA",
+  "name": "Rick Husband Amarillo International Airport",
+  "lat": 35.217857,
+  "lon": -101.706444,
+  "annual_pax": 353124.0,
+  "county_index": 2676
+ },
+ {
+  "code": "GRB",
+  "name": "Austin Straubel International Airport",
+  "lat": 44.483459,
+  "lon": -88.130805,
+  "annual_pax": 347263.0,
+  "county_index": 3017
+ },
+ {
+  "code": "RAP",
+  "name": "Rapid City Regional Airport",
+  "lat": 44.0452995300293,
+  "lon": -103.05699920654297,
+  "annual_pax": 342794.0,
+  "county_index": 2379
+ },
+ {
+  "code": "PIA",
+  "name": "General Wayne A. Downing Peoria International Airport",
+  "lat": 40.663841,
+  "lon": -89.692631,
+  "annual_pax": 341064.0,
+  "county_index": 632
+ },
+ {
+  "code": "DAB",
+  "name": "Daytona Beach International Airport",
+  "lat": 29.18255,
+  "lon": -81.059464,
+  "annual_pax": 340815.0,
+  "county_index": 354
+ },
+ {
+  "code": "BLI",
+  "name": "Bellingham International Airport",
+  "lat": 48.79280090332031,
+  "lon": -122.53800201416016,
+  "annual_pax": 335616.0,
+  "county_index": 2955
+ },
+ {
+  "code": "HRL",
+  "name": "Valley International Airport",
+  "lat": 26.228500366210938,
+  "lon": -97.65440368652344,
+  "annual_pax": 335381.0,
+  "county_index": 2519
+ }
+]

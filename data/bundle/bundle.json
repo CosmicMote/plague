@@ -1,0 +1,409 @@
+{
+  "version": "2020.1",
+  "built_at": "2026-11-30T00:39:33+00:00",
+  "geography_vintage": "2020 county definitions (Connecticut: 8 counties)",
+  "county_count": 3108,
+  "state_count": 49,
+  "population_total": 327345959,
+  "age_groups": [
+    "0-17",
+    "18-39",
+    "40-64",
+    "65-79",
+    "80+"
+  ],
+  "projection": "EPSG:5070 (CONUS Albers equal-area), kilometers",
+  "air_travel_method": "gravity_fallback",
+  "air": {
+    "method": "gravity_fallback",
+    "airport_count": 150,
+    "total_enplanements_selected": 885279407.0,
+    "annual_domestic_od_trips": 575431614.5500001,
+    "od_trips_per_capita": 1.7578699193595362,
+    "counties_with_airport_in_catchment": 2322,
+    "counties_remote_tapered": 786,
+    "settings": {
+      "airport_count": 150,
+      "catchment_km": 150.0,
+      "catchment_decay_km": 50.0,
+      "remote_taper_km": 100.0,
+      "gravity_gamma": 1.0,
+      "gravity_min_km": 150.0,
+      "od_trips_per_enplanement": 0.65
+    }
+  },
+  "commute": {
+    "total_workers_continental": 152516958.0,
+    "cross_county_workers": 41831510.37235547,
+    "dropped_workers_outside_continental_us": 98880.0,
+    "nonzero_pairs": 115667,
+    "connecticut": "CT planning-region flows crosswalked to 2020 counties by town population",
+    "max_out_commuter_fraction_of_pop": 0.47317262830482115
+  },
+  "geometry": {
+    "simplify_tolerance_km": 0.0,
+    "counties_geojson_bytes": 1231213,
+    "states_geojson_bytes": 200455
+  },
+  "sources": {
+    "county_boundaries": {
+      "url": "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_20m.zip",
+      "vintage": "2020 cartographic boundary, 1:20,000,000",
+      "files": [
+        {
+          "file": "cb_2020_us_county_20m.zip",
+          "sha256": "9394913edbd6f72791b06b84509e59ea2d275d10b73ae27ef87df3bdb061890c",
+          "retrieved_at": "2026-11-30T00:29:41+00:00"
+        }
+      ],
+      "used": true
+    },
+    "state_boundaries": {
+      "url": "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_state_20m.zip",
+      "vintage": "2020 cartographic boundary, 1:20,000,000",
+      "files": [
+        {
+          "file": "cb_2020_us_state_20m.zip",
+          "sha256": "1d872779cbfa2c2bf828850664aa9593a35844205e2e4bed5aeb78affb8da050",
+          "retrieved_at": "2026-11-30T00:29:41+00:00"
+        }
+      ],
+      "used": true
+    },
+    "population": {
+      "url": "https://www2.census.gov/programs-surveys/popest/datasets/2010-2020/counties/asrh/CC-EST2020-AGESEX-{state}.csv",
+      "vintage": "Vintage 2020 county characteristics, July 1, 2020 estimate (YEAR=14)",
+      "files": [
+        {
+          "file": "population/CC-EST2020-AGESEX-01.csv",
+          "sha256": "3d17983ade49d0fd7ae10df6fcd96e190eba482fc8a265d11e974a0d3b779887",
+          "retrieved_at": "2026-11-30T00:29:41+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-04.csv",
+          "sha256": "d339f430a559b8015a17e3cca3e89870ed902a4fdb014098e4853eea24ab7841",
+          "retrieved_at": "2026-11-30T00:29:41+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-05.csv",
+          "sha256": "4e4c31fcf309b9ffa4e560fbdb888f5c3be393e945464ae3724c71bd0ba97602",
+          "retrieved_at": "2026-11-30T00:29:42+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-06.csv",
+          "sha256": "971ed048f6f3d26e13745c4970eab51f2bcbec2fa209e14b5cce176013821b4a",
+          "retrieved_at": "2026-11-30T00:29:42+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-08.csv",
+          "sha256": "c4d25fe86590062541761b59f3e17b550ad791b026f324d8ad18c5baeb62aef1",
+          "retrieved_at": "2026-11-30T00:29:42+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-09.csv",
+          "sha256": "58b06b427939964926aa4ed8cca6efb0f114b96e1eb990e567982a6bf6af1423",
+          "retrieved_at": "2026-11-30T00:29:43+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-10.csv",
+          "sha256": "16da1321dcf8a1dcf5b8ea42e41488c3878bdb0646bcc5529e8039631df8515a",
+          "retrieved_at": "2026-11-30T00:29:43+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-11.csv",
+          "sha256": "0e7fa054ccfa1b0e29f99ca6546902fd7e24d67bf3ddcec5b3330c9ab7258fbb",
+          "retrieved_at": "2026-11-30T00:29:43+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-12.csv",
+          "sha256": "b92285e4b8cdb60bba4ddb1e57a87458009db4a7c60064e8f19c5b14da3c7d5a",
+          "retrieved_at": "2026-11-30T00:29:43+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-13.csv",
+          "sha256": "335c091593dbbbda3b774cbdc8b4b359ee8d99bf8ed2f43c2a43cda6265c4f7d",
+          "retrieved_at": "2026-11-30T00:29:43+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-16.csv",
+          "sha256": "1257e7ef23983e1fc7e0fd756386db4043d89561794221fa6238c3d87400ab88",
+          "retrieved_at": "2026-11-30T00:29:44+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-17.csv",
+          "sha256": "247ffd6d766faf50c2a76a069a8f96adecddf08a83b9bd76f0a4712bf19a8d39",
+          "retrieved_at": "2026-11-30T00:29:44+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-18.csv",
+          "sha256": "01765611b6d10b772974cf10b9f199f9c17436d5c0dbb4776dd4bbf017f0f4ab",
+          "retrieved_at": "2026-11-30T00:29:45+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-19.csv",
+          "sha256": "0a4d41a6869f23488a4914a6a86ed1758743041e09e56e69759718abefc31064",
+          "retrieved_at": "2026-11-30T00:29:45+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-20.csv",
+          "sha256": "7c1235fa4eeefd655827f340c5f2c18fafc48e0b65f1be1cdf875aae2bc06763",
+          "retrieved_at": "2026-11-30T00:29:45+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-21.csv",
+          "sha256": "a059773b0647c391a710762f26f606b3e8c1bc4967b666c44a49de7a6822e7b7",
+          "retrieved_at": "2026-11-30T00:29:46+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-22.csv",
+          "sha256": "0f2dd9bd694936b05fadaac1d58766c450249079decf03f9eea314a65639b054",
+          "retrieved_at": "2026-11-30T00:29:46+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-23.csv",
+          "sha256": "8ceb4003261d602a3148dd220b11ded6189da23d2b157325f157e5d57217a539",
+          "retrieved_at": "2026-11-30T00:29:46+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-24.csv",
+          "sha256": "760621f7d59357a92a2fbc49fa8e357bd3eb27761c122034feb2b53d24725485",
+          "retrieved_at": "2026-11-30T00:29:47+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-25.csv",
+          "sha256": "189e0a626cba645626fedff53ceec70171c834babfc634e4f14eafc51c12014d",
+          "retrieved_at": "2026-11-30T00:29:47+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-26.csv",
+          "sha256": "ace7272affb48f3bbe6e2c974a9c27d77f32cc8eafacddb9d71973d97cf93472",
+          "retrieved_at": "2026-11-30T00:29:47+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-27.csv",
+          "sha256": "69ac2db8260f9b4e4a98322b2c0d2755207f1aba53bb8d5b7d8aba1517efedfa",
+          "retrieved_at": "2026-11-30T00:29:47+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-28.csv",
+          "sha256": "ea4408ea0dbfbdee0fe27cf0b47b8e5b0bd125988dc9ec4a9f598dff1278afbd",
+          "retrieved_at": "2026-11-30T00:29:48+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-29.csv",
+          "sha256": "5b91f41bdb6a7fdf6bf0b16b4965d15fb04db487e0a6afe764daed633f96b12d",
+          "retrieved_at": "2026-11-30T00:29:48+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-30.csv",
+          "sha256": "a10de276bd5b0c17690212ce14c13cdc1d29b7d7081a85ef16312ae8e1b99bbe",
+          "retrieved_at": "2026-11-30T00:29:48+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-31.csv",
+          "sha256": "ea194c9eb1da2185a947d2a85352b0e4bb5d2da71a0c9d7a6b291b3fb44f8fbf",
+          "retrieved_at": "2026-11-30T00:29:49+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-32.csv",
+          "sha256": "f0a790040f852f9cbd101bd6fc1499fb6776e51940f868c669e5126d3ded73ec",
+          "retrieved_at": "2026-11-30T00:29:49+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-33.csv",
+          "sha256": "7053a1e9ae75966f42c5190f114270c682d864b6c11bfa60efd9f99cc9c4d0b6",
+          "retrieved_at": "2026-11-30T00:29:49+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-34.csv",
+          "sha256": "1d8be18b9ccad5367547561e73206e7a3d19f4b1ed0f7ee8915fbd1c85994ab0",
+          "retrieved_at": "2026-11-30T00:29:50+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-35.csv",
+          "sha256": "a22c64dd07107854499197a90ead16a4608291de9d55ed6ebba592a422d9dcc8",
+          "retrieved_at": "2026-11-30T00:29:50+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-36.csv",
+          "sha256": "b4b7aab02baa1c3ff33103cbe91fd4902c3b60e78af4b28fbfe6fadb20a54a18",
+          "retrieved_at": "2026-11-30T00:29:50+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-37.csv",
+          "sha256": "a9f72a6e043150716aa49212f7f7ae05997e7fe427179617eaba858dbcfca7a5",
+          "retrieved_at": "2026-11-30T00:29:50+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-38.csv",
+          "sha256": "1bf1e758780eeb344e66befd393f96c5f50afba71edd3708056535530440f8a5",
+          "retrieved_at": "2026-11-30T00:29:50+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-39.csv",
+          "sha256": "f9aaca71cd55c2d4594b981e77b2fea530734f9ba29582cdd4854b0cfb336123",
+          "retrieved_at": "2026-11-30T00:29:51+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-40.csv",
+          "sha256": "e354ec45e0632c886bc976ddb734c402464ea90ae18efa8eb348b2fd3d4c0a04",
+          "retrieved_at": "2026-11-30T00:29:51+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-41.csv",
+          "sha256": "a1b363de31fc7994905c043149ef96e540f63688f46445d98e9074f07a85bbac",
+          "retrieved_at": "2026-11-30T00:29:51+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-42.csv",
+          "sha256": "3002970bd12a6bf4fafcaa362a3b61762337cad9d5c428aa177278605e01ac98",
+          "retrieved_at": "2026-11-30T00:29:52+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-44.csv",
+          "sha256": "3abc8f3c70b7871d28e2b0ce23fd1394493d4c7d24966b4c044b9d13e17f8f8d",
+          "retrieved_at": "2026-11-30T00:29:52+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-45.csv",
+          "sha256": "3f52d3c7affa6c7a98913b4507ba851e95b7edde03da4087198ed74a69e1d297",
+          "retrieved_at": "2026-11-30T00:29:53+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-46.csv",
+          "sha256": "e3b58418e432256c27d5f16f5f096f7da9fc48eb4f10bdce5aea2c7dddcf1ff3",
+          "retrieved_at": "2026-11-30T00:29:53+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-47.csv",
+          "sha256": "75665137a8d1ed03344f79adcc1e3d697605c12d228fba251f0fbc1a740faa72",
+          "retrieved_at": "2026-11-30T00:29:53+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-48.csv",
+          "sha256": "3e0a6de84f01b85950ff98eb2f66682e8cc1e131733180fddadb49b5a77f9365",
+          "retrieved_at": "2026-11-30T00:29:53+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-49.csv",
+          "sha256": "0ae2a86d942f2fed41877670d0d7a7277845c5abb8a787546a6739805139770e",
+          "retrieved_at": "2026-11-30T00:29:54+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-50.csv",
+          "sha256": "acab92234f2194215349b07bd9e764f8b830ff4388d5b22ca3ab487c8ba1d15c",
+          "retrieved_at": "2026-11-30T00:29:54+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-51.csv",
+          "sha256": "6c427227652e8b5a7a51995822a3e390b1972e72202c953f959216ae896024dd",
+          "retrieved_at": "2026-11-30T00:29:55+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-53.csv",
+          "sha256": "c25dc450c836c17fcdd0d41efa92d43d828e9630f6c9c5ef41cec7d67c4e5aeb",
+          "retrieved_at": "2026-11-30T00:29:55+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-54.csv",
+          "sha256": "d1748be4b5cd15399c372cf6f6fd030976fb97954899d1643cff2612d58a1029",
+          "retrieved_at": "2026-11-30T00:29:55+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-55.csv",
+          "sha256": "0f93824529e3b45e77fdcf07f79a64c77179e735312a9d2ea4442c01f4512a65",
+          "retrieved_at": "2026-11-30T00:29:56+00:00"
+        },
+        {
+          "file": "population/CC-EST2020-AGESEX-56.csv",
+          "sha256": "c40cdfb5c93bd4d474d9751ed78ab893d55856fa5243da62b4298b41c172bebe",
+          "retrieved_at": "2026-11-30T00:29:56+00:00"
+        }
+      ],
+      "used": true
+    },
+    "commuting": {
+      "url": "https://www2.census.gov/programs-surveys/demo/tables/metro-micro/2020/commuting-flows-2020/table1.xlsx",
+      "vintage": "ACS 2016-2020 5-year county-to-county commuting flows (Table 1)",
+      "files": [
+        {
+          "file": "commuting_flows_2016_2020_table1.xlsx",
+          "sha256": "1dbf52bede8af185ec487e193903e19332c9633cbb3da689afcc382fef7317ee",
+          "retrieved_at": "2026-11-30T00:29:56+00:00"
+        }
+      ],
+      "used": true
+    },
+    "ct_crosswalk": {
+      "url": "https://www2.census.gov/geo/docs/reference/ct_change/ct_cou_to_cousub_crosswalk.xlsx",
+      "vintage": "Census Connecticut county-to-county-subdivision crosswalk (2022 change)",
+      "files": [
+        {
+          "file": "ct_cou_to_cousub_crosswalk.xlsx",
+          "sha256": "f70c3ce6bac6e1e667ee29c150735224a9fb19d66edbdef17822ddc8006c238a",
+          "retrieved_at": "2026-11-30T00:33:20+00:00"
+        }
+      ],
+      "used": true
+    },
+    "ct_town_population": {
+      "url": "https://www2.census.gov/programs-surveys/popest/datasets/2010-2020/cities/SUB-EST2020_9.csv",
+      "vintage": "Census Vintage 2020 subcounty estimates, Connecticut, July 1, 2020 (SUMLEV 061)",
+      "files": [
+        {
+          "file": "SUB-EST2020_9.csv",
+          "sha256": "97f523f06a486c99ee51da4eea6c6a54e9dc472405ea0ef658d1fba2b1ac8e76",
+          "retrieved_at": "2026-11-30T00:33:20+00:00"
+        }
+      ],
+      "used": true
+    },
+    "contact_matrix": {
+      "url": "https://raw.githubusercontent.com/kieshaprem/synthetic-contact-matrices/master/generate_synthetic_matrices/output/syntheticmatrices/synthetic_contacts_2021.csv",
+      "vintage": "Prem et al. (2021) synthetic contact matrices, USA, overall setting, all locations",
+      "files": [
+        {
+          "file": "synthetic_contacts_2021.csv",
+          "sha256": "aefe4f0618e6e38e57fe79d08377fa7d35e02489ba90203025308afd82387d32",
+          "retrieved_at": "2026-11-30T00:29:58+00:00"
+        }
+      ],
+      "used": true
+    },
+    "airports": {
+      "url": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+      "vintage": "OurAirports (continuously updated; snapshot at fetch time)",
+      "files": [
+        {
+          "file": "ourairports_airports.csv",
+          "sha256": "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52",
+          "retrieved_at": "2026-11-30T00:29:58+00:00"
+        }
+      ],
+      "used": true
+    },
+    "enplanements": {
+      "url": "https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/passenger_allcargo_stats/passenger/cy19-commercial-service-enplanements.xlsx",
+      "vintage": "FAA CY2019 commercial service enplanements",
+      "files": [
+        {
+          "file": "faa_cy19_commercial_service_enplanements.xlsx",
+          "sha256": "84924e4a4500e3e1e2fc74b5720c92ad50302618f7357f46fcfe07eefc099bce",
+          "retrieved_at": null
+        }
+      ],
+      "used": true
+    },
+    "air_od": {
+      "url": null,
+      "vintage": "BTS T-100 Domestic Market, 2019",
+      "files": [],
+      "used": false
+    }
+  },
+  "notes": [
+    "Processed bundle for a toy model; values are illustrative inputs, not calibrated.",
+    "Population: Census Vintage 2020 July 1, 2020 estimates aggregated to 5 age groups.",
+    "Commuting flows to workplaces outside the continental US are dropped."
+  ]
+}

@@ -1,0 +1,107 @@
+# Data sources for the plague bundle.
+# URLs were verified by fetching on 2026-11-29. `sha256` values are the checksums of the files
+# as downloaded on that date; fetch.py warns on mismatch (use --accept-new-checksums to update
+# your local expectation after reviewing a changed upstream file).
+
+[settings]
+# Honest, identifying UA. Some sites (faa.gov) refuse scripted clients; fetch.py then prints
+# manual-download instructions instead of trying to look like a browser.
+user_agent = "plague-data-fetch/0.1 (python-requests; personal research tool)"
+# Continental US: 48 states + DC (2-digit FIPS).
+states = [
+  "01","04","05","06","08","09","10","11","12","13","16","17","18","19","20","21","22","23",
+  "24","25","26","27","28","29","30","31","32","33","34","35","36","37","38","39","40","41",
+  "42","44","45","46","47","48","49","50","51","53","54","55","56",
+]
+
+[settings.air]
+# Number of commercial-service airports kept (ranked by CY2019 enplanements, continental only).
+airport_count = 150
+# County -> airport catchment radius and distance decay (km).
+catchment_km = 150.0
+catchment_decay_km = 50.0
+# Counties with no airport inside the catchment use the nearest airport, with participation
+# tapered by exp(-(d - catchment_km) / remote_taper_km).
+remote_taper_km = 100.0
+# Gravity fallback: flow(p->q) ~ pax_p * pax_q / dist^gamma.
+gravity_gamma = 1.0
+# Airport pairs closer than this get zero gravity flow (almost nobody flies such short hops).
+gravity_min_km = 150.0
+# Enplanements include connecting passengers (counted at each hub) and international
+# departures. This illustrative factor converts enplanements to domestic origin-destination
+# one-way trips.
+od_trips_per_enplanement = 0.65
+
+[sources.county_boundaries]
+url = "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_county_20m.zip"
+file = "cb_2020_us_county_20m.zip"
+vintage = "2020 cartographic boundary, 1:20,000,000"
+sha256 = "9394913edbd6f72791b06b84509e59ea2d275d10b73ae27ef87df3bdb061890c"
+
+[sources.state_boundaries]
+url = "https://www2.census.gov/geo/tiger/GENZ2020/shp/cb_2020_us_state_20m.zip"
+file = "cb_2020_us_state_20m.zip"
+vintage = "2020 cartographic boundary, 1:20,000,000"
+sha256 = "1d872779cbfa2c2bf828850664aa9593a35844205e2e4bed5aeb78affb8da050"
+
+[sources.population]
+sha256 = "16b3a1158e0a4cb140c6299f088ab8c8f2e5330a8da8ef7206f3d6c22ad8cb1b"  # combined hash of the per-state file hashes
+# The all-states file (CC-EST2020-AGESEX-ALL.csv) is rejected by the Census firewall for scripted
+# clients; per-state files are fetched instead. YEAR=14 is the July 1, 2020 estimate.
+url_template = "https://www2.census.gov/programs-surveys/popest/datasets/2010-2020/counties/asrh/CC-EST2020-AGESEX-{state}.csv"
+file_template = "population/CC-EST2020-AGESEX-{state}.csv"
+vintage = "Vintage 2020 county characteristics, July 1, 2020 estimate (YEAR=14)"
+layout_url = "https://www2.census.gov/programs-surveys/popest/technical-documentation/file-layouts/2010-2020/cc-est2020-agesex.pdf"
+
+[sources.commuting]
+url = "https://www2.census.gov/programs-surveys/demo/tables/metro-micro/2020/commuting-flows-2020/table1.xlsx"
+file = "commuting_flows_2016_2020_table1.xlsx"
+vintage = "ACS 2016-2020 5-year county-to-county commuting flows (Table 1)"
+sha256 = "1dbf52bede8af185ec487e193903e19332c9633cbb3da689afcc382fef7317ee"
+
+[sources.ct_crosswalk]
+# ACS 2016-2020 commuting flows use Connecticut's 9 planning regions (09110-09190), not the 8
+# 2020 counties. This Census town-level crosswalk maps each town to its old county and its
+# planning region; town populations (below) weight the region -> county allocation.
+url = "https://www2.census.gov/geo/docs/reference/ct_change/ct_cou_to_cousub_crosswalk.xlsx"
+file = "ct_cou_to_cousub_crosswalk.xlsx"
+vintage = "Census Connecticut county-to-county-subdivision crosswalk (2022 change)"
+sha256 = "f70c3ce6bac6e1e667ee29c150735224a9fb19d66edbdef17822ddc8006c238a"
+
+[sources.ct_town_population]
+url = "https://www2.census.gov/programs-surveys/popest/datasets/2010-2020/cities/SUB-EST2020_9.csv"
+file = "SUB-EST2020_9.csv"
+vintage = "Census Vintage 2020 subcounty estimates, Connecticut, July 1, 2020 (SUMLEV 061)"
+sha256 = "97f523f06a486c99ee51da4eea6c6a54e9dc472405ea0ef658d1fba2b1ac8e76"
+
+[sources.contact_matrix]
+url = "https://raw.githubusercontent.com/kieshaprem/synthetic-contact-matrices/master/generate_synthetic_matrices/output/syntheticmatrices/synthetic_contacts_2021.csv"
+file = "synthetic_contacts_2021.csv"
+vintage = "Prem et al. (2021) synthetic contact matrices, USA, overall setting, all locations"
+sha256 = "aefe4f0618e6e38e57fe79d08377fa7d35e02489ba90203025308afd82387d32"
+
+[sources.airports]
+url = "https://davidmegginson.github.io/ourairports-data/airports.csv"
+file = "ourairports_airports.csv"
+vintage = "OurAirports (continuously updated; snapshot at fetch time)"
+sha256 = "5bdf57b6b57221cdd4f527aab5d052a08553af7d2a808425b98765e9e144bc52"
+# Upstream changes often; a checksum mismatch here is expected and only warns.
+volatile = true
+
+[sources.enplanements]
+# faa.gov returns 403 to scripted clients: download this file in a browser and save it as
+# data/raw/faa_cy19_commercial_service_enplanements.xlsx (fetch.py prints the exact path).
+# Listing page: https://www.faa.gov/airports/planning_capacity/passenger_allcargo_stats/passenger/previous_years
+url ="https://www.faa.gov/sites/faa.gov/files/airports/planning_capacity/passenger_allcargo_stats/passenger/cy19-commercial-service-enplanements.xlsx"
+file = "faa_cy19_commercial_service_enplanements.xlsx"
+vintage = "FAA CY2019 commercial service enplanements"
+sha256 = "84924e4a4500e3e1e2fc74b5720c92ad50302618f7357f46fcfe07eefc099bce"
+
+[sources.air_od]
+# Optional, manual. BTS TranStats (DB1B market / T-100 domestic market) does not allow scripted
+# download. To use it, download T-100 Domestic Market (All Carriers) for 2019 as CSV from
+# https://www.transtats.bts.gov/DL_SelectFields.aspx?gnoyr_VQ=FIL (fields: PASSENGERS, ORIGIN, DEST)
+# and save it as data/raw/bts_t100_domestic_market_2019.csv. If absent, the gravity fallback is used.
+file = "bts_t100_domestic_market_2019.csv"
+manual = true
+vintage = "BTS T-100 Domestic Market, 2019"
