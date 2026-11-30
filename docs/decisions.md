@@ -68,3 +68,23 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   `voluntary_max_reduction` 0–0.95, `risk_half_saturation` (0, 10000], EMA half-life 0.5–120 d,
   fatigue time constants 1–3650 d, `deaths_signal_weight` 0–1000. Mobility:
   `commute_time_fraction` 0–0.5, `air_trip_duration_days` 0.5–30, `air_travel_scale` 0–10.
+
+## Metapopulation (Phase 2)
+
+- **Air part of T** is applied in factored form (`A · ODn · B`, P = 150 airports) and never
+  materialised; `alloc_pi ∝ pop_i · W_ip` distributes an airport's passengers over the counties
+  in its catchment, for both departures and arrivals (this defines the spec's `share_i`).
+  Resident outbound trips are half of the one-way trips leaving a county (symmetric OD: the
+  other half are visitors returning home). Within-county air "trips" (both airports' catchments
+  contain the same county) are removed from the off-diagonal.
+- **State-scope travel restrictions** scale air rows by the origin factor and air columns by the
+  destination factor; a flight between two counties of the same restricted state is reduced by
+  both (`(1 − r)²`). Commuting is scaled only by origin factors.
+- With bundle data and defaults, no county violates `T_ii > 0.5` (minimum 0.84); clipping is
+  implemented for extreme `commute_time_fraction`/`air_travel_scale` settings.
+- **Long-distance commuting**: ACS county flows include some workers whose workplace county is
+  far away (> 1,500 km). They are kept as reported, so commuting is not purely local; in
+  deterministic mode it can seed distant counties before air travel does. The air-travel test
+  (12.7) therefore compares against a neighbours-only baseline (commuting pairs < 150 km).
+- Step time on the full bundle: ~4–5 ms median stochastic, ~2 ms deterministic
+  (`tools/bench_engine.py`).

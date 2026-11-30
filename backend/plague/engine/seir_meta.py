@@ -26,7 +26,7 @@ from plague.engine.base import (
     StepResult,
 )
 from plague.engine.history import DayBuffer
-from plague.engine.mobility import IdentityMixing, Mixing
+from plague.engine.mobility import Mixing, mixing_from_bundle
 from plague.engine.params import (
     DerivedParams,
     derive,
@@ -110,7 +110,7 @@ class SeirMetaEngine:
         self.mixing: Mixing = (
             self._mixing_factory(scenario, bundle)
             if self._mixing_factory is not None
-            else IdentityMixing(self.c)
+            else mixing_from_bundle(scenario, bundle)
         )
 
         x = np.zeros((8, self.c, self.a))
