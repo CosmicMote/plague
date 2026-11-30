@@ -1,0 +1,507 @@
+"""v1 engine: age-structured SEIR metapopulation model, one node per county, daily ticks.
+
+State layout: ``x`` has shape ``(8, C, A)`` with compartments in ``COMPARTMENTS`` order. All flows
+are computed from the start-of-day state and applied together (spec 7.6).
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from plague.data.bundle import Bundle
+from plague.engine.base import (
+    COUNTY_HISTORY_FIELDS,
+    MAP_METRICS,
+    POINT_FIELDS,
+    STATE_POINT_FIELDS,
+    CountySeries,
+    InterventionRecord,
+    RunInfo,
+    Series,
+    StepResult,
+)
+from plague.engine.history import DayBuffer
+from plague.engine.mobility import IdentityMixing, Mixing
+from plague.engine.params import (
+    DerivedParams,
+    derive,
+    derived_stats,
+    infectious_duration,
+    ngm,
+    spectral_radius,
+)
+from plague.engine.rng import Sampler, make_generators, resolve_seed
+from plague.scenario import Scenario, SeedCountyMode
+
+COMPARTMENTS = ["S", "E", "Ia", "Is", "H", "R", "D", "V"]
+S_, E_, IA_, IS_, H_, R_, D_, V_ = range(8)
+
+
+@dataclass
+class Controls:
+    """Per-tick control state resolved before the epidemic step (spec 7.6 step 1)."""
+
+    m_c: NDArray[np.float64]  # (C,) contact multiplier
+    theta_s: NDArray[np.float64]  # (C,) symptomatic isolation reduction
+    theta_a: NDArray[np.float64]  # (C,) asymptomatic (screening + tracing) reduction
+    theta_e: NDArray[np.float64]  # (C,) tracing reduction applied to E
+    o_comm: NDArray[np.float64]  # (C,) commuting origin factor
+    o_air: NDArray[np.float64]  # (C,) air origin factor
+    d_air: NDArray[np.float64]  # (C,) air destination factor
+    d_eff: NDArray[np.float64]  # (C, A) effective hospital fatality
+    doses: NDArray[np.float64]  # (C, A) vaccine doses this tick
+    hospital_capacity_state: NDArray[np.float64]  # (S,)
+    perceived_risk: NDArray[np.float64]  # (C,)
+
+    @classmethod
+    def neutral(cls, c: int, a: int, n_states: int, d: NDArray[np.float64]) -> Controls:
+        ones, zeros = np.ones(c), np.zeros(c)
+        return cls(
+            m_c=ones,
+            theta_s=zeros,
+            theta_a=zeros,
+            theta_e=zeros,
+            o_comm=ones,
+            o_air=ones,
+            d_air=ones,
+            d_eff=np.broadcast_to(d, (c, a)).copy(),
+            doses=np.zeros((c, a)),
+            hospital_capacity_state=np.full(n_states, np.inf),
+            perceived_risk=zeros,
+        )
+
+
+class SeirMetaEngine:
+    """Implements :class:`plague.engine.base.Engine`."""
+
+    def __init__(self, mixing_factory=None):
+        self._mixing_factory = mixing_factory
+        self._tick = 0
+
+    # ------------------------------------------------------------------ setup
+
+    def initialize(self, scenario: Scenario, bundle: Bundle) -> RunInfo:
+        self.scenario = scenario
+        self.bundle = bundle
+        self.c = bundle.n_counties
+        self.a = bundle.n_ages
+        self.n_states = len(bundle.states)
+        self.pop0 = bundle.population.copy()  # (C, A)
+        self.county_pop0 = self.pop0.sum(axis=1)
+        self.state_index = bundle.county_state_index
+        self.state_m = bundle.state_membership  # (S, C)
+        self.state_pop0 = self.state_m @ self.county_pop0
+        self.contact = bundle.contact
+        national_pop = self.pop0.sum(axis=0)
+        self.params: DerivedParams = derive(scenario, self.contact, national_pop)
+        self.deterministic = scenario.run.deterministic
+        self.start_date = scenario.run.start_date
+
+        self.resolved_seed = resolve_seed(scenario.run.seed)
+        rng_county, rng_sim = make_generators(self.resolved_seed)
+        self.sampler = Sampler(None if self.deterministic else rng_sim)
+        self.seed_county = self._choose_seed_county(rng_county)
+
+        self.mixing: Mixing = (
+            self._mixing_factory(scenario, bundle)
+            if self._mixing_factory is not None
+            else IdentityMixing(self.c)
+        )
+
+        x = np.zeros((8, self.c, self.a))
+        immune = np.rint(self.pop0 * scenario.population.initial_immune_fraction)
+        x[R_] = immune
+        x[S_] = self.pop0 - immune
+        seed_alloc = self._seed_allocation(x[S_, self.seed_county])
+        x[S_, self.seed_county] -= seed_alloc
+        x[E_, self.seed_county] += seed_alloc
+        self.x = x
+        self.total0 = x.sum(axis=0).copy()
+
+        self.cum_infections = np.zeros((self.c, self.a))
+        self.cum_infections[self.seed_county] += seed_alloc
+        self.cum_hospitalizations = np.zeros((self.c, self.a))
+        self.cum_doses = np.zeros((self.c, self.a))
+        self.new_inf_ring = np.zeros((7, self.c))  # trailing 7 days of new infections
+        self.new_death_ring = np.zeros((7, self.c))  # trailing 7 days of new deaths
+        self.last_new_symptomatic = np.zeros(self.c)
+
+        self._interventions: list[InterventionRecord] = []
+        self._init_controls()
+
+        self._tick = 0
+        self.outbreak_over = False
+        self._outbreak_event_sent = False
+        self._last_controls = Controls.neutral(self.c, self.a, self.n_states, self.params.d)
+        self._last_controls.hospital_capacity_state = self._hospital_capacity(
+            np.zeros(self.n_states)
+        )
+        self._last_flows = self._zero_flows()
+
+        self.national_hist = DayBuffer((len(POINT_FIELDS),))
+        self.state_hist = DayBuffer((self.n_states, len(STATE_POINT_FIELDS)))
+        self.county_hist = DayBuffer((len(COUNTY_HISTORY_FIELDS), self.c), dtype=np.float32)
+        self._record()
+
+        return RunInfo(
+            resolved_seed=self.resolved_seed,
+            seed_county_index=self.seed_county,
+            derived_stats=derived_stats(scenario, national_pop),
+            beta=self.params.beta,
+        )
+
+    def _choose_seed_county(self, rng: np.random.Generator) -> int:
+        pop = self.scenario.population
+        if pop.seed_county_mode == SeedCountyMode.fips:
+            idx = self.bundle.fips_to_index.get(pop.seed_county_fips or "")
+            if idx is None:
+                raise ValueError(f"unknown seed_county_fips {pop.seed_county_fips!r}")
+            return idx
+        if pop.seed_county_mode == SeedCountyMode.random_uniform:
+            return int(rng.integers(self.c))
+        weights = self.county_pop0 / self.county_pop0.sum()
+        return int(rng.choice(self.c, p=weights))
+
+    def _seed_allocation(self, susceptible: NDArray[np.float64]) -> NDArray[np.float64]:
+        """Split initial infections across ages by largest remainder (decisions #9)."""
+        total = min(self.scenario.population.initial_infected, int(susceptible.sum()))
+        share = susceptible / max(susceptible.sum(), 1.0)
+        raw = share * total
+        alloc = np.floor(raw)
+        remainder = int(total - alloc.sum())
+        if remainder > 0:
+            order = np.argsort(-(raw - alloc), kind="stable")
+            alloc[order[:remainder]] += 1
+        return np.minimum(alloc, susceptible)
+
+    # Hooks filled in by later phases (behavior, hospital, interventions).
+    def _init_controls(self) -> None:
+        pass
+
+    def _resolve_controls(self) -> Controls:
+        ctrl = Controls.neutral(self.c, self.a, self.n_states, self.params.d)
+        ctrl.hospital_capacity_state = self._hospital_capacity(np.zeros(self.n_states))
+        return ctrl
+
+    def _hospital_capacity(self, surge: NDArray[np.float64]) -> NDArray[np.float64]:
+        beds = self.scenario.health_system.hospital_beds_available_per_1000
+        return self.state_pop0 / 1000.0 * beds * (1.0 + surge)
+
+    # ------------------------------------------------------------------ step
+
+    @property
+    def tick(self) -> int:
+        return self._tick
+
+    @property
+    def interventions(self) -> list[InterventionRecord]:
+        return list(self._interventions)
+
+    def step(self) -> StepResult:
+        p = self.params
+        x = self.x
+        s, e, ia, is_, h, r, _d, v = x
+        ctrl = self._resolve_controls()
+
+        # 2. Infectious weight and living community population.
+        w = (
+            p.eps_e * (1 - ctrl.theta_e)[:, None] * e
+            + p.rho_a * (1 - ctrl.theta_a)[:, None] * ia
+            + (1 - ctrl.theta_s)[:, None] * is_
+            + p.eps_h * h
+        )
+        n = s + e + ia + is_ + r + v
+
+        # 3. Exposure aggregation through mixing (T^T applied to [N, W]).
+        self.mixing.set_factors(ctrl.o_comm, ctrl.o_air, ctrl.d_air)
+        occ = self.mixing.apply_transpose(np.hstack([n, w]))
+        neff, ieff = occ[:, : self.a], occ[:, self.a :]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            prev = np.where(neff > 0, ieff / neff, 0.0)
+
+        # 4. Force of infection for residents: lambda = beta m_c T (prev C^T).
+        lam = p.beta * ctrl.m_c[:, None] * self.mixing.apply(prev @ self.contact.T)
+        p_inf = -np.expm1(-np.maximum(lam, 0.0))
+
+        # 5. Transition draws in fixed order.
+        sm = self.sampler
+        e_out = sm.binomial(e, p.p_sigma)
+        to_ia = sm.binomial(e_out, p.pa[None, :])
+        to_is = e_out - to_ia
+        ia_out = sm.binomial(ia, p.p_gamma)
+        is_out = sm.binomial(is_, p.p_gamma)
+        to_h = sm.binomial(is_out, p.h[None, :])
+        is_rec = is_out - to_h
+        h_out = sm.binomial(h, p.p_eta)
+        to_d = sm.binomial(h_out, ctrl.d_eff)
+        h_rec = h_out - to_d
+        r_wane = sm.binomial(r, p.p_wane)
+        v_wane = sm.binomial(v, p.p_wane_vaccine)
+        new_e = sm.binomial(s, p_inf)
+        pool = s + e + ia + r
+        with np.errstate(divide="ignore", invalid="ignore"):
+            frac_s = np.where(pool > 0, s / pool, 0.0)
+        doses = np.minimum(ctrl.doses, pool)
+        d_s = sm.binomial(doses, frac_s)
+        vaccinated = sm.binomial(
+            np.maximum(np.minimum(d_s, s - new_e), 0.0),
+            self.scenario.countermeasures.vaccine_efficacy,
+        )
+
+        # 6. Apply flows.
+        x[S_] += r_wane + v_wane - new_e - vaccinated
+        x[E_] += new_e - e_out
+        x[IA_] += to_ia - ia_out
+        x[IS_] += to_is - is_out
+        x[H_] += to_h - h_out
+        x[R_] += ia_out + is_rec + h_rec - r_wane
+        x[D_] += to_d
+        x[V_] += vaccinated - v_wane
+        if self.deterministic:
+            np.maximum(x, 0.0, out=x)  # guard tiny negative rounding
+
+        self.cum_infections += new_e
+        self.cum_hospitalizations += to_h
+        self.cum_doses += doses
+        self.new_inf_ring = np.roll(self.new_inf_ring, 1, axis=0)
+        self.new_inf_ring[0] = new_e.sum(axis=1)
+        self.new_death_ring = np.roll(self.new_death_ring, 1, axis=0)
+        self.new_death_ring[0] = to_d.sum(axis=1)
+        self.last_new_symptomatic = to_is.sum(axis=1)
+
+        self._tick += 1
+        self._last_controls = ctrl
+        self._last_flows = {"new_e": new_e, "to_h": to_h, "to_d": to_d, "doses": doses}
+        self._after_step(ctrl)
+        return self._record()
+
+    def _after_step(self, ctrl: Controls) -> None:
+        pass
+
+    def _zero_flows(self) -> dict[str, NDArray[np.float64]]:
+        z = np.zeros((self.c, self.a))
+        return {"new_e": z, "to_h": z, "to_d": z, "doses": z}
+
+    # ------------------------------------------------------------------ metrics
+
+    def check_invariants(self, tol: float = 1e-6) -> None:
+        if (self.x < -tol).any():
+            raise AssertionError("negative compartment")
+        total = self.x.sum(axis=0)
+        if not np.allclose(total, self.total0, rtol=0, atol=tol * max(1.0, self.total0.max())):
+            raise AssertionError("population not conserved")
+
+    def _active_threshold(self) -> float:
+        return 1.0 if self.deterministic else 0.5
+
+    def r_eff(self, ctrl: Controls) -> float:
+        p = self.params
+        s_nat = self.x[S_].sum(axis=0)
+        x = self.x
+        n_nat = (x[S_] + x[E_] + x[IA_] + x[IS_] + x[R_] + x[V_]).sum(axis=0)
+        wpop = self.county_pop0 / self.county_pop0.sum()
+        dur = infectious_duration(
+            eps_e=p.eps_e,
+            rho_a=p.rho_a,
+            eps_h=p.eps_h,
+            pa=p.pa,
+            h=p.h,
+            incubation_days=p.incubation_days,
+            infectious_days=p.infectious_days,
+            hospital_days=p.hospital_days,
+            theta_s=float(ctrl.theta_s @ wpop),
+            theta_a=float(ctrl.theta_a @ wpop),
+            theta_e=float(ctrl.theta_e @ wpop),
+        )
+        m_bar = float(ctrl.m_c @ wpop)
+        return p.beta * m_bar * spectral_radius(ngm(self.contact, s_nat, n_nat, dur))
+
+    def _record(self) -> StepResult:
+        x = self.x
+        ctrl = self._last_controls
+        flows = self._last_flows
+        per_county = x.sum(axis=2)  # (8, C)
+        new_inf_c = flows["new_e"].sum(axis=1)
+        new_hosp_c = flows["to_h"].sum(axis=1)
+        new_death_c = flows["to_d"].sum(axis=1)
+        active_c = per_county[E_] + per_county[IA_] + per_county[IS_] + per_county[H_]
+        doses_c = self.cum_doses.sum(axis=1)
+        wpop = self.county_pop0
+
+        # Per-county quantities stacked for national/state aggregation.
+        risk_w = ctrl.perceived_risk * wpop
+        mult_w = ctrl.m_c * wpop
+        agg_rows = np.vstack(
+            [per_county, new_inf_c, new_hosp_c, new_death_c, active_c, doses_c, risk_w, mult_w]
+        )  # (15, C)
+        state_agg = (self.state_m @ agg_rows.T).T  # (15, S)
+        nat_agg = agg_rows.sum(axis=1)
+
+        nat_capacity = float(ctrl.hospital_capacity_state.sum())
+        r_eff = self.r_eff(ctrl)
+        national = {
+            "day": self._tick,
+            "date": (self.start_date + dt.timedelta(days=self._tick)).isoformat(),
+        }
+        nat_vals = [
+            *nat_agg[:8],
+            nat_agg[8],
+            nat_agg[9],
+            nat_agg[10],
+            nat_agg[11],
+            nat_agg[4],
+            nat_capacity,
+            r_eff,
+            nat_agg[12],
+            nat_agg[13] / wpop.sum(),
+            nat_agg[14] / wpop.sum(),
+        ]
+        for f, val in zip(POINT_FIELDS, nat_vals, strict=True):
+            national[f] = float(val)
+        self.national_hist.append(np.array(nat_vals, dtype=np.float64))
+
+        spop = self.state_pop0
+        state_rows = np.column_stack(
+            [
+                *state_agg[:8],
+                state_agg[8],
+                state_agg[9],
+                state_agg[10],
+                state_agg[11],
+                state_agg[4],
+                ctrl.hospital_capacity_state,
+                state_agg[12],
+                state_agg[13] / spop,
+                state_agg[14] / spop,
+            ]
+        )  # (S, fields)
+        self.state_hist.append(state_rows)
+        states = {}
+        for i, st in enumerate(self.bundle.states):
+            pt = {"day": self._tick, "date": national["date"]}
+            pt.update({f: float(v) for f, v in zip(STATE_POINT_FIELDS, state_rows[i], strict=True)})
+            states[st.fips] = pt
+
+        self.county_hist.append(
+            np.vstack(
+                [
+                    active_c,
+                    new_inf_c,
+                    new_hosp_c,
+                    new_death_c,
+                    per_county[H_],
+                    per_county[D_],
+                    per_county[R_],
+                    per_county[V_],
+                ]
+            ).astype(np.float32)
+        )
+
+        events: list[dict[str, Any]] = []
+        over = nat_agg[11] < self._active_threshold()
+        self.outbreak_over = bool(over)
+        if over and not self._outbreak_event_sent and self._tick > 0:
+            self._outbreak_event_sent = True
+            events.append({"type": "outbreak_ended", "day": self._tick})
+
+        return StepResult(
+            day=self._tick,
+            national=national,
+            states=states,
+            county_metrics=self.county_metrics(),
+            events=events,
+            outbreak_over=self.outbreak_over,
+        )
+
+    def county_metrics(self) -> NDArray[np.float32]:
+        per_county = self.x.sum(axis=2)
+        pop = self.county_pop0
+        scale = 1e5 / pop
+        active = per_county[E_] + per_county[IA_] + per_county[IS_] + per_county[H_]
+        out = np.empty((len(MAP_METRICS), self.c), dtype=np.float32)
+        out[0] = active * scale
+        out[1] = self.new_inf_ring.sum(axis=0) * scale
+        out[2] = per_county[D_] * scale
+        out[3] = per_county[H_] * scale
+        out[4] = (per_county[R_] + per_county[V_]) / pop
+        return out
+
+    def current_result(self) -> StepResult:
+        """Latest point without advancing (for reconnects); does not append history."""
+        ctrl = self._last_controls
+        nat = self.national_hist.data[-1]
+        date = (self.start_date + dt.timedelta(days=self._tick)).isoformat()
+        national = {"day": self._tick, "date": date}
+        national.update({f: float(v) for f, v in zip(POINT_FIELDS, nat, strict=True)})
+        srows = self.state_hist.data[-1]
+        states = {}
+        for i, st in enumerate(self.bundle.states):
+            pt = {"day": self._tick, "date": date}
+            pt.update({f: float(v) for f, v in zip(STATE_POINT_FIELDS, srows[i], strict=True)})
+            states[st.fips] = pt
+        del ctrl
+        return StepResult(
+            day=self._tick,
+            national=national,
+            states=states,
+            county_metrics=self.county_metrics(),
+            outbreak_over=self.outbreak_over,
+        )
+
+    # ------------------------------------------------------------------ series
+
+    def _dates(self, start: int, stop: int) -> list[str]:
+        return [(self.start_date + dt.timedelta(days=d)).isoformat() for d in range(start, stop)]
+
+    def national_series(self, start: int = 0) -> Series:
+        data = self.national_hist.data[start:]
+        out: Series = {
+            "day": np.arange(start, start + len(data)),
+            "date": self._dates(start, start + len(data)),
+        }
+        for i, f in enumerate(POINT_FIELDS):
+            out[f] = data[:, i]
+        return out
+
+    def state_series(self, state_fips: str, start: int = 0) -> Series:
+        idx = self.bundle.state_fips_list.index(state_fips)
+        data = self.state_hist.data[start:, idx, :]
+        out: Series = {
+            "day": np.arange(start, start + len(data)),
+            "date": self._dates(start, start + len(data)),
+        }
+        for i, f in enumerate(STATE_POINT_FIELDS):
+            out[f] = data[:, i]
+        out["population"] = np.full(len(data), self.state_pop0[idx])
+        return out
+
+    def county_series(self, county_index: int, start: int = 0) -> CountySeries:
+        data = self.county_hist.data[start:, :, county_index].astype(np.float64)
+        out: CountySeries = {
+            "day": np.arange(start, start + len(data)),
+            "date": self._dates(start, start + len(data)),
+        }
+        for i, f in enumerate(COUNTY_HISTORY_FIELDS):
+            out[f] = data[:, i]
+        out["population"] = np.full(len(data), self.county_pop0[county_index])
+        return out
+
+    # ------------------------------------------------------------------ interventions
+
+    def apply_intervention(self, event: InterventionRecord) -> None:
+        self._interventions.append(event)
+
+    def end_intervention(self, intervention_id: str) -> None:
+        for rec in self._interventions:
+            if rec.id == intervention_id and rec.ended_tick is None:
+                rec.ended_tick = self._tick
+                return
+        raise KeyError(intervention_id)
+
+    def compartment_totals(self) -> dict[str, NDArray[np.float64]]:
+        return {name: self.x[i].copy() for i, name in enumerate(COMPARTMENTS)}

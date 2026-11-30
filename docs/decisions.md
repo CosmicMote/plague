@@ -48,3 +48,23 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
 - Remote counties (no airport within 150 km, 786 counties) use their nearest airport with
   participation weight `exp(−(d − 150)/100)`.
 - Commuting to workplaces outside the continental US (~99k workers) is dropped.
+
+## Engine (Phase 1)
+
+- **ODE agreement test (12.5)**: with `p = 1/duration`, the daily model is a forward-Euler
+  discretisation of the flows. Its growth rate is ~6% below the continuous SEIR (narrower
+  generation-time distribution), which delays the whole epidemic by a near-constant ~6 days
+  regardless of duration scale (the offset ≈ ln(N/I0)·δr/r²). The test therefore aligns both
+  curves at 1% cumulative incidence and then applies the spec's tolerances (peak timing ≤ 2 days,
+  peak size ≤ 5%); it separately bounds the unaligned delay (≤ 8 days) and final-size difference
+  (≤ 1%).
+- **Final-size test (12.4)** uses equal age-group populations with a uniform contact matrix,
+  which makes mixing exactly homogeneous.
+- Draws are skipped for array elements where `n = 0` or `p = 0` (state-dependent only).
+- Deterministic mode clamps tiny negative values from floating-point rounding to 0.
+- The scenario model lives in `plague/scenario.py` (pure Pydantic, no web imports) so the engine
+  can use it; `api/schemas.py` re-exports it.
+- Response-parameter ranges (spec gives none): trust/strengths/factors 0–1,
+  `voluntary_max_reduction` 0–0.95, `risk_half_saturation` (0, 10000], EMA half-life 0.5–120 d,
+  fatigue time constants 1–3650 d, `deaths_signal_weight` 0–1000. Mobility:
+  `commute_time_fraction` 0–0.5, `air_trip_duration_days` 0.5–30, `air_travel_scale` 0–10.
