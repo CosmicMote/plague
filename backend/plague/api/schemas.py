@@ -1,0 +1,51 @@
+"""Request/response models for the REST API (JSON on the wire is snake_case)."""
+
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, ValidationError
+
+from plague.scenario import Scenario
+
+__all__ = [
+    "ControlRequest",
+    "InterventionCreate",
+    "InterventionPatch",
+    "Scenario",
+    "field_errors",
+]
+
+
+class _Req(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class ControlRequest(_Req):
+    action: Literal["play", "pause", "step", "set_speed"]
+    ticks_per_second: float | None = None
+
+
+class InterventionCreate(_Req):
+    type: str
+    scope: str = "national"
+    params: dict[str, Any] = {}
+    ramp_days: float | None = None
+
+
+class InterventionPatch(_Req):
+    scope: str | None = None
+    params: dict[str, Any] | None = None
+    ramp_days: float | None = None
+
+
+def field_errors(exc: ValidationError, prefix: str = "") -> dict[str, str]:
+    out: dict[str, str] = {}
+    for err in exc.errors():
+        loc = ".".join(str(p) for p in err["loc"] if p != "__root__")
+        key = f"{prefix}{loc}" if loc else (prefix.rstrip(".") or "_")
+        msg = err["msg"]
+        if msg.startswith("Value error, "):
+            msg = msg[len("Value error, ") :]
+        out[key] = msg
+    return out

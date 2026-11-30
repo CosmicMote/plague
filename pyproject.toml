@@ -41,6 +41,7 @@ default-groups = ["dev"]
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 addopts = "-q"
+filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning"]
 
 [tool.ruff]
 line-length = 100
@@ -50,6 +51,9 @@ src = ["backend", "tools"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "NPY"]
 ignore = ["E741"]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["fastapi.Body", "fastapi.Query", "fastapi.Depends"]
 
 [tool.mypy]
 python_version = "3.12"

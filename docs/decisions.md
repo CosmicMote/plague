@@ -123,3 +123,35 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   2. *Time-shift invariance*: two permanent mandates that both start while the epidemic is tiny
      give nearly the same outcome shifted in time (differences ~0.2%, either sign). The timing
      test compares day 60 vs day 120 (the latter during substantial growth), over 500 days.
+
+## Runner and API (Phase 4)
+
+- **Locking**: every engine access (step, interventions, series, exports) holds one asyncio lock;
+  `engine.step()` runs in a worker thread under it. Interventions therefore land between steps
+  and record `started_tick = current day`; they act from the next step.
+- **Pause** is cooperative: a step in progress completes, then the loop stops (so the day may
+  advance by one after a pause request arrives mid-step).
+- **Outbreak over**: the first time it happens while running, the runner auto-pauses and emits
+  `outbreak_ended`; play/step continue to work afterwards. **max_days**: status becomes `ended`;
+  play/step return 409.
+- **Error codes**: Pydantic/semantic validation of scenarios and interventions → 400 with
+  dotted `fields`; malformed or wrongly typed request bodies (FastAPI schema) → 422
+  (`schema_error`); unavailable countermeasures, step while running, ending an ended
+  intervention, actions after max_days → 409.
+- **WebSocket messages**: `hello`, `history`, `selection` (full series sent in response to a
+  client `select`, so the client does not need a separate REST call), `frame` + binary, and
+  `event` messages shaped `{"type": "event", "event": "<kind>", ...}`. Frames also list
+  step-generated events in `events`. Binary metrics are **metric-major little-endian float32**,
+  `5 × C`. Each client has its own sender task and buffers: points accumulate between frames
+  (no ticks lost), frames are capped at 30/s, and the map array is only the latest tick.
+- **Frame size**: ~20 KB JSON (all 49 states' latest points) + 62 KB binary.
+- **Exports**: national/states CSV and run JSON are built under the lock then streamed;
+  county exports (large) are streamed while holding the lock. CSVs start with a `# plague
+  export; ...` comment row (scenario name, resolved seed, bundle version, seed county).
+  `counties.csv` includes all 8 stored county fields (superset of the spec's 4). JSON
+  `scope=counties` adds `series.counties`.
+- **Saved scenarios**: slug = lowercase alphanumerics joined by `-` (max 80 chars); names
+  without letters/digits are rejected; writes are atomic. The list includes `slug` in addition
+  to the spec's `{name, updated_at, path}`.
+- `GET /api/meta` also returns the scenario JSON schema (for client-side ranges), state
+  populations, national population by age, metric labels/units/fixed ranges, and airports.
