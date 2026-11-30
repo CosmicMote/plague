@@ -25,7 +25,16 @@ from plague.engine.base import (
     Series,
     StepResult,
 )
+from plague.engine.behavior import Behavior
 from plague.engine.history import DayBuffer
+from plague.engine.hospital import effective_fatality, overflow_fraction, state_capacity
+from plague.engine.interventions import (
+    Combiner,
+    InterventionError,
+    allocate_doses,
+    tracing_reduction,
+    validate,
+)
 from plague.engine.mobility import Mixing, mixing_from_bundle
 from plague.engine.params import (
     DerivedParams,
@@ -179,18 +188,86 @@ class SeirMetaEngine:
             alloc[order[:remainder]] += 1
         return np.minimum(alloc, susceptible)
 
-    # Hooks filled in by later phases (behavior, hospital, interventions).
     def _init_controls(self) -> None:
-        pass
+        sc = self.scenario
+        self.behavior = Behavior(sc.response, self.state_m, self.state_index)
+        self.combiner = Combiner(
+            self.state_index, self.bundle.state_fips_list, sc.response.public_trust
+        )
+        self.uptake_cap = (
+            sc.countermeasures.vaccine_uptake_cap * sc.response.public_trust * self.pop0
+        )
+        self.dose_carry: dict[str, NDArray[np.float64]] = {}
 
     def _resolve_controls(self) -> Controls:
-        ctrl = Controls.neutral(self.c, self.a, self.n_states, self.params.d)
-        ctrl.hospital_capacity_state = self._hospital_capacity(np.zeros(self.n_states))
-        return ctrl
+        """Spec 7.6 step 1: interventions, public response, hospital, vaccine allocation."""
+        sc = self.scenario
+        p = self.params
+        x = self.x
+        eff = self.combiner.resolve(self._interventions, self._tick, p.p_gamma)
+
+        h_c = x[H_].sum(axis=1)
+        living = (x.sum(axis=0) - x[D_]).sum(axis=1)
+        deaths_7d = self.new_death_ring.mean(axis=0)
+        beh = self.behavior.update(h_c, deaths_7d, living, eff.contact_nominal)
+
+        m_c = (1 - eff.contact_nominal * beh.kappa) * (1 - beh.v_eff)
+        vol_mob = sc.response.voluntary_mobility_factor * beh.v_eff
+        o_comm = (1 - eff.mobility_nominal * beh.kappa) * (1 - vol_mob)
+        o_air = (1 - eff.air_origin) * (1 - vol_mob)
+        d_air = 1 - eff.air_dest
+
+        theta_trace = tracing_reduction(eff, self.last_new_symptomatic, self.county_pop0)
+        theta_a = 1 - (1 - eff.screening) * (1 - theta_trace)
+
+        capacity = self._hospital_capacity(eff.surge_state)
+        ofl = overflow_fraction(self.state_m @ h_c, capacity)
+        d_eff = effective_fatality(
+            p.d,
+            ofl[self.state_index],
+            sc.health_system.overflow_mortality_multiplier,
+            eff.treatment,
+            sc.countermeasures.treatment_efficacy,
+        )
+        return Controls(
+            m_c=m_c,
+            theta_s=eff.theta_s,
+            theta_a=theta_a,
+            theta_e=theta_trace,
+            o_comm=o_comm,
+            o_air=o_air,
+            d_air=d_air,
+            d_eff=d_eff,
+            doses=self._allocate_vaccine(eff.vaccination),
+            hospital_capacity_state=capacity,
+            perceived_risk=beh.perceived_risk,
+        )
+
+    def _allocate_vaccine(self, programs) -> NDArray[np.float64]:
+        doses = np.zeros((self.c, self.a))
+        if not programs:
+            return doses
+        x = self.x
+        pool = x[S_] + x[E_] + x[IA_] + x[R_]
+        available = np.maximum(0.0, np.minimum(self.uptake_cap - self.cum_doses, pool))
+        integer = not self.deterministic
+        if integer:
+            available = np.floor(available)
+        for rec_id, mask, rate, priority in programs:
+            budget = np.where(mask, rate * self.county_pop0 / 1e5, 0.0)
+            if integer:  # deterministic fractional carry, no RNG use
+                budget += self.dose_carry.get(rec_id, 0.0)
+                whole = np.floor(budget)
+                self.dose_carry[rec_id] = budget - whole
+                budget = whole
+            given = allocate_doses(budget, available, priority, integer)
+            doses += given
+            available -= given
+        return doses
 
     def _hospital_capacity(self, surge: NDArray[np.float64]) -> NDArray[np.float64]:
         beds = self.scenario.health_system.hospital_beds_available_per_1000
-        return self.state_pop0 / 1000.0 * beds * (1.0 + surge)
+        return state_capacity(self.state_pop0, beds, surge)
 
     # ------------------------------------------------------------------ step
 
@@ -433,7 +510,6 @@ class SeirMetaEngine:
 
     def current_result(self) -> StepResult:
         """Latest point without advancing (for reconnects); does not append history."""
-        ctrl = self._last_controls
         nat = self.national_hist.data[-1]
         date = (self.start_date + dt.timedelta(days=self._tick)).isoformat()
         national = {"day": self._tick, "date": date}
@@ -444,7 +520,6 @@ class SeirMetaEngine:
             pt = {"day": self._tick, "date": date}
             pt.update({f: float(v) for f, v in zip(STATE_POINT_FIELDS, srows[i], strict=True)})
             states[st.fips] = pt
-        del ctrl
         return StepResult(
             day=self._tick,
             national=national,
@@ -494,14 +569,44 @@ class SeirMetaEngine:
     # ------------------------------------------------------------------ interventions
 
     def apply_intervention(self, event: InterventionRecord) -> None:
+        """Validate and record an intervention; it acts from the next step()."""
+        if any(r.id == event.id for r in self._interventions):
+            raise InterventionError("validation", f"duplicate intervention id {event.id}")
+        params, ramp = validate(
+            event.type,
+            event.scope,
+            event.params,
+            event.ramp_days,
+            set(self.bundle.state_fips_list),
+        )
+        self.check_available(event.type)
+        event.params = params
+        event.ramp_days = ramp
+        event.started_tick = self._tick
         self._interventions.append(event)
+
+    def check_available(self, type_: str) -> None:
+        cm = self.scenario.countermeasures
+        gated = {
+            "vaccination": ("Vaccination", cm.vaccine_available_day),
+            "treatment": ("Treatment", cm.treatment_available_day),
+        }
+        if type_ not in gated:
+            return
+        label, day = gated[type_]
+        if day is None:
+            raise InterventionError("not_available", f"{label} is not available in this scenario")
+        if self._tick < day:
+            raise InterventionError("not_available", f"{label} is available on day {day}")
 
     def end_intervention(self, intervention_id: str) -> None:
         for rec in self._interventions:
-            if rec.id == intervention_id and rec.ended_tick is None:
+            if rec.id == intervention_id:
+                if rec.ended_tick is not None:
+                    raise InterventionError("validation", "intervention already ended")
                 rec.ended_tick = self._tick
                 return
-        raise KeyError(intervention_id)
+        raise InterventionError("not_found", f"no intervention {intervention_id}")
 
     def compartment_totals(self) -> dict[str, NDArray[np.float64]]:
         return {name: self.x[i].copy() for i, name in enumerate(COMPARTMENTS)}

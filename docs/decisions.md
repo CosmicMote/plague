@@ -88,3 +88,38 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   (12.7) therefore compares against a neighbours-only baseline (commuting pairs < 150 km).
 - Step time on the full bundle: ~4–5 ms median stochastic, ~2 ms deterministic
   (`tools/bench_engine.py`).
+
+## Behaviour, hospital, interventions (Phase 3)
+
+- **Ramp timing**: an intervention created at day `s` (`started_tick = s`) acts from the step
+  `s → s+1` with strength `min(1, (t − s + 1)/ramp_days)`; after `ended_tick = e` it decays as
+  `max(0, 1 − (t − e + 1)/ramp_days)`. `ramp_days = 0` means instant on/off.
+- **Combination**: reduction-type effects combine as `1 − Π(1 − r_k)` (distancing contact and
+  mobility, air origin/destination, symptomatic isolation, screening, detection, tracing,
+  treatment coverage). Vaccination dose rates and hospital surge increases are amounts and
+  **add up**.
+- **Mandate compliance** κ applies to both the contact and mobility parts of distancing. Travel
+  restrictions are not subject to compliance (they are enforced at airports).
+- **Testing**: `θ_s = detection · isolation_effectiveness · public_trust · (1 − p_γ)^delay` (the
+  discrete-time probability a case is still infectious after the delay). Screening reduces Ia the
+  same way. **Tracing**: `θ_trace = efficiency · min(1, capacity/detected_rate) · θ_s,county`,
+  where `θ_s,county` is the combined testing effect in that county (so tracing without testing
+  has no effect, and the delay factor carries over). The detected-case rate is the previous
+  day's new symptomatic cases × detection fraction, pooled over the tracing intervention's scope.
+  `θ_a = 1 − (1 − screening)(1 − θ_trace)`; `θ_trace` also reduces E (only matters if `ε_E > 0`).
+- **Vaccination**: per-county daily budget `rate · pop/1e5`; in stochastic mode budgets are
+  floored with a per-intervention fractional carry (deterministic, no RNG). Availability per
+  county-age is `min(uptake_cap · trust · N0 − cumulative doses, S + E + Ia + R)`. Oldest- and
+  youngest-first fill groups in order; proportional splits by availability. Unused budget is lost.
+- **Gating**: vaccination/treatment can start when the current day ≥ the available day.
+- **Behaviour signal** uses start-of-day hospital census and the mean of the last 7 days of
+  deaths, with living population (everyone not dead, including H) as denominator. EMA weight
+  `α = 1 − 2^(−1/half-life)`.
+- **Hospital surge** adds to `surge_state` for each state in scope.
+- **Monotonicity tests (12.9)**: two effects in this model make "earlier is better" untrue in
+  general, so the tests pick configurations where the claim is meaningful:
+  1. *Mandate fatigue*: with it on, a mandate started earlier has worn off by the peak and can do
+     worse than a later one (day 60 vs 120: later wins). Tests set `mandate_fatigue_strength = 0`.
+  2. *Time-shift invariance*: two permanent mandates that both start while the epidemic is tiny
+     give nearly the same outcome shifted in time (differences ~0.2%, either sign). The timing
+     test compares day 60 vs day 120 (the latter during substantial growth), over 500 days.
