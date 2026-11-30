@@ -174,3 +174,16 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
 - The seed county is outlined throughout the run and labelled at day 0.
 - "Takes effect" messages show day `started_tick + 1`: the intervention acts during the next
   step, so the first day whose results include it is `started_tick + 1`.
+
+## Polish and deployment (Phase 6)
+
+- **History buffers are allocated once per run** at `max_days + 1` days (`np.zeros`, lazily
+  paged). Growing them by reallocate-and-copy fragmented the heap: peak RSS for a 1,825-day run
+  was 1.67 GB; with preallocation it is ≈ 300 MB.
+- Docker: the container binds `0.0.0.0` (needed for port publishing); the compose file publishes
+  on the host loopback only. The image runs as a non-root user with `/data` as a volume and a
+  health check. uv's image tag matches the local uv version so `uv.lock` is readable.
+- Playwright smoke test uses the installed Google Chrome by default (`channel: "chrome"`), so no
+  browser download is needed on the development Mac; `PW_CHANNEL=chromium` uses Playwright's
+  bundled Chromium after `npx playwright install chromium`.
+- `make test` runs pytest, vitest and svelte-check; `make e2e` builds the SPA and runs Playwright.

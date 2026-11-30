@@ -2,7 +2,10 @@
 
 Memory estimate (docs/decisions.md #2): county history is ``days × 8 × C`` float32 =
 1,826 × 8 × 3,108 × 4 B ≈ 182 MB at max_days = 1825; national + 49 state series of 17–18 float64
-fields add < 15 MB. Buffers grow in 128-day chunks so short runs stay small.
+fields add < 15 MB. Buffers are allocated once for the run's full length with ``np.zeros``, whose
+pages are mapped lazily, so resident memory grows only as days are written (growing by copying
+instead fragments the heap and roughly multiplies peak RSS). They still grow if a caller steps
+past the planned length.
 """
 
 from __future__ import annotations
@@ -16,10 +19,10 @@ CHUNK = 128
 class DayBuffer:
     """Stores one array of shape ``row_shape`` per day, growing in chunks."""
 
-    def __init__(self, row_shape: tuple[int, ...], dtype: type = np.float64):
+    def __init__(self, row_shape: tuple[int, ...], dtype: type = np.float64, capacity: int = CHUNK):
         self.row_shape = row_shape
         self.dtype = dtype
-        self._data = np.zeros((CHUNK, *row_shape), dtype=dtype)
+        self._data = np.zeros((max(capacity, 1), *row_shape), dtype=dtype)
         self.length = 0
 
     def append(self, row: NDArray) -> None:

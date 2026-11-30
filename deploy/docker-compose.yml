@@ -1,0 +1,19 @@
+# Usage (from the repository root): docker compose -f deploy/docker-compose.yml up -d --build
+# The app has no authentication. By default it is published on the host's loopback only;
+# change the port mapping to "8000:8000" to reach it from your LAN (trusted networks only).
+services:
+  plague:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: plague:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      PLAGUE_LOG_LEVEL: info
+    volumes:
+      - plague-data:/data
+
+volumes:
+  plague-data:

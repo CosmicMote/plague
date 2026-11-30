@@ -1,0 +1,29 @@
+# Example systemd unit. Assumes the repository is checked out at /opt/plague, the virtualenv was
+# created with `uv sync --no-dev` and the frontend was built with `make build`.
+# Install: sudo cp deploy/plague.service /etc/systemd/system/ && sudo systemctl daemon-reload
+#          sudo systemctl enable --now plague
+[Unit]
+Description=Plague outbreak simulator (toy model)
+After=network.target
+
+[Service]
+Type=simple
+User=plague
+Group=plague
+WorkingDirectory=/opt/plague
+Environment=PLAGUE_HOST=127.0.0.1
+Environment=PLAGUE_PORT=8000
+Environment=PLAGUE_DATA_DIR=/var/lib/plague
+Environment=PLAGUE_LOG_LEVEL=info
+ExecStart=/opt/plague/.venv/bin/python -m plague.main
+Restart=on-failure
+RestartSec=5
+StateDirectory=plague
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/plague
+
+[Install]
+WantedBy=multi-user.target

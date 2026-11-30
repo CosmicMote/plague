@@ -1,5 +1,5 @@
 # Plague — outbreak simulator. See README.md.
-.PHONY: help setup data fetch bundle dev dev-backend dev-frontend build test test-backend test-frontend lint run docker clean
+.PHONY: help setup data fetch bundle dev dev-backend dev-frontend build test test-backend test-frontend e2e lint run docker bench clean
 
 PLAGUE_HOST ?= 127.0.0.1
 PLAGUE_PORT ?= 8000
@@ -11,6 +11,7 @@ help:
 	@echo "make dev     - backend with reload + Vite dev server (proxying /api, /ws)"
 	@echo "make build   - build the frontend into frontend/dist"
 	@echo "make test    - run backend and frontend tests"
+	@echo "make e2e     - build and run the Playwright smoke test (uses local Chrome)"
 	@echo "make run     - production mode: FastAPI serves API + built frontend"
 	@echo "make docker  - build the Docker image"
 
@@ -45,14 +46,20 @@ test-backend:
 	uv run pytest
 
 test-frontend:
-	@if [ -d frontend/node_modules ]; then cd frontend && $(NPM) run test; else echo "frontend deps not installed; run 'make setup'"; fi
+	@if [ -d frontend/node_modules ]; then cd frontend && $(NPM) run test && $(NPM) run check; else echo "frontend deps not installed; run 'make setup'"; fi
+
+e2e:
+	cd frontend && $(NPM) run test:e2e
+
+bench:
+	uv run python tools/bench_engine.py
 
 lint:
 	uv run ruff check backend tools
 	uv run ruff format --check backend tools
 
 run:
-	PLAGUE_HOST=$(PLAGUE_HOST) PLAGUE_PORT=$(PLAGUE_PORT) uv run --no-dev python -m plague.main
+	PLAGUE_HOST=$(PLAGUE_HOST) PLAGUE_PORT=$(PLAGUE_PORT) uv run python -m plague.main
 
 docker:
 	docker build -f deploy/Dockerfile -t plague:latest .

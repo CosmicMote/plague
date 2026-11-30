@@ -152,9 +152,12 @@ class SeirMetaEngine:
         )
         self._last_flows = self._zero_flows()
 
-        self.national_hist = DayBuffer((len(POINT_FIELDS),))
-        self.state_hist = DayBuffer((self.n_states, len(STATE_POINT_FIELDS)))
-        self.county_hist = DayBuffer((len(COUNTY_HISTORY_FIELDS), self.c), dtype=np.float32)
+        days = scenario.run.max_days + 1
+        self.national_hist = DayBuffer((len(POINT_FIELDS),), capacity=days)
+        self.state_hist = DayBuffer((self.n_states, len(STATE_POINT_FIELDS)), capacity=days)
+        self.county_hist = DayBuffer(
+            (len(COUNTY_HISTORY_FIELDS), self.c), dtype=np.float32, capacity=days
+        )
         self._record()
 
         return RunInfo(
