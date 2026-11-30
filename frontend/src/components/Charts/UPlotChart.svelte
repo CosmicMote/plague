@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import uPlot from "uplot";
+  import InfoTip, { type Term } from "../InfoTip.svelte";
 
   export interface Marker {
     day: number;
@@ -18,6 +19,7 @@
     refLine?: number | null;
     height?: number;
     configKey?: string; // change to rebuild the chart (series/scales changed)
+    info?: Term[]; // glossary shown from an ⓘ icon next to the title
   }
 
   let {
@@ -30,6 +32,7 @@
     refLine = null,
     height = 170,
     configKey = "",
+    info = [],
   }: Props = $props();
 
   let el: HTMLDivElement;
@@ -140,7 +143,7 @@
 </script>
 
 <figure class="chart">
-  <figcaption>{title}</figcaption>
+  <figcaption>{title}{#if info.length}<InfoTip terms={info} label={`Definitions for ${title}`} />{/if}</figcaption>
   <div class="plot" bind:this={el}></div>
   {#if tip}
     <div class="tip" style:left="{tip.x + 60}px">{tip.text}</div>

@@ -4,6 +4,7 @@
   import { normalizeSeries, scopeKind, smooth7 } from "../../lib/series";
   import { sim } from "../../lib/stores/sim.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
+  import InfoTip, { type Term } from "../InfoTip.svelte";
 
   // Okabe-Ito colour-blind-safe palette.
   const C = {
@@ -16,6 +17,22 @@
     purple: "#CC79A7",
     black: "#333333",
   };
+
+  // Glossary shown from the ⓘ icons next to chart titles.
+  const G = {
+    E: { term: "E — Exposed", def: "Infected but still incubating; not yet showing symptoms and (by default) not yet contagious." },
+    Ia: { term: "Ia — Infectious, asymptomatic", def: "Contagious without symptoms. Spreads less than symptomatic cases (half as much by default) and is only caught by testing or contact tracing." },
+    Is: { term: "Is — Infectious, symptomatic", def: "Contagious and showing symptoms. Can be isolated; some go on to need hospital care." },
+    H: { term: "H — Hospitalized", def: "Currently in hospital. No longer mixing in the community; may recover or die." },
+    active: { term: "Active infections", def: "Everyone currently infected: E + Ia + Is + H." },
+    rEff: {
+      term: "R_eff — Effective reproduction number",
+      def: "Average number of people each infected person goes on to infect, given today's immunity, behaviour and interventions. Above 1 the epidemic grows; below 1 it shrinks. Approximate: computed for the nation as a whole, ignoring geography.",
+    },
+    immune: { term: "Immune fraction", def: "Share of the population that is recovered or vaccinated (R + V)." },
+    mult: { term: "Mean contact multiplier", def: "Average contact level relative to normal (1 = normal, 0.6 = 40% fewer contacts), combining voluntary caution and mandates, both eroded by fatigue." },
+    risk: { term: "Perceived risk", def: "How dangerous people think things are, driven by recent local, state and national hospitalizations and deaths. Higher risk makes people cut contacts voluntarily." },
+  } satisfies Record<string, Term>;
 
   let per100k = $state<boolean | null>(null); // null = default for scope
   let smooth = $state(true);
@@ -163,13 +180,16 @@
     <label><input type="checkbox" checked={usePer100k} onchange={(e) => (per100k = (e.target as HTMLInputElement).checked)} /> Per 100k</label>
     <label><input type="checkbox" bind:checked={smooth} /> 7-day smoothing</label>
     <label><input type="checkbox" bind:checked={logDaily} /> Log daily</label>
-    {#if kind !== "county"}<label><input type="checkbox" bind:checked={breakdown} /> E/Ia/Is/H breakdown</label>{/if}
+    {#if kind !== "county"}<span><label><input type="checkbox" bind:checked={breakdown} /> E/Ia/Is/H breakdown</label><InfoTip terms={[G.E, G.Ia, G.Is, G.H]} label="Definitions for E, Ia, Is, H" /></span>{/if}
   </div>
 
   {#if s.day.length === 0}
     <p class="muted">No data yet.</p>
   {:else}
-    <UPlotChart title="Active infections" data={activeChart.data} series={activeChart.series} {markers} configKey={`a-${breakdown}-${usePer100k}-${kind}`} />
+    <UPlotChart
+      title="Active infections"
+      info={[G.active, G.E, G.Ia, G.Is, G.H]}
+      data={activeChart.data} series={activeChart.series} {markers} configKey={`a-${breakdown}-${usePer100k}-${kind}`} />
     <UPlotChart
       title={`Daily new infections, hospitalizations, deaths${smooth ? " (7-day mean)" : ""}`}
       data={dailyChart.data}
@@ -178,9 +198,10 @@
       {markers}
       configKey={`d-${logDaily}-${usePer100k}`}
     />
-    <UPlotChart title={s.hospCap ? "Hospitalized vs capacity" : "Hospitalized"} data={hospChart.data} series={hospChart.series} {markers} configKey={`h-${!!s.hospCap}-${usePer100k}`} />
+    <UPlotChart title={s.hospCap ? "Hospitalized vs capacity" : "Hospitalized"} info={[G.H]} data={hospChart.data} series={hospChart.series} {markers} configKey={`h-${!!s.hospCap}-${usePer100k}`} />
     <UPlotChart
       title="Cumulative deaths and immune fraction"
+      info={[G.immune]}
       data={deathsChart.data}
       series={deathsChart.series}
       scales={{ frac: { range: [0, 1] } }}
@@ -189,9 +210,10 @@
       configKey={`c-${usePer100k}`}
     />
     {#if kind === "national"}
-      <UPlotChart title="R_eff (approximate)" data={reffChart.data} series={reffChart.series} refLine={1} {markers} configKey="r" />
+      <UPlotChart title="R_eff (approximate)" info={[G.rEff]} data={reffChart.data} series={reffChart.series} refLine={1} {markers} configKey="r" />
       <UPlotChart
         title="Public response: contact multiplier and perceived risk"
+        info={[G.mult, G.risk]}
         data={behaviorChart.data}
         series={behaviorChart.series}
         scales={{ frac: { range: [0, 1] } }}
