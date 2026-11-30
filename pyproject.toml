@@ -41,7 +41,7 @@ default-groups = ["dev"]
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]
 addopts = "-q"
-filterwarnings = ["ignore:Using `httpx` with `starlette.testclient`:DeprecationWarning"]
+filterwarnings = ["ignore:Using .httpx. with .starlette.testclient."]
 
 [tool.ruff]
 line-length = 100

@@ -70,7 +70,8 @@ def create_app(settings: Settings | None = None, bundle: Bundle | None = None) -
             candidate = (dist / path).resolve()
             if path and candidate.is_file() and dist.resolve() in candidate.parents:
                 return FileResponse(candidate)
-            return FileResponse(dist / "index.html")
+            # index.html must be revalidated so new hashed asset names are picked up.
+            return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})
 
     return app
 

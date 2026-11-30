@@ -1,0 +1,174 @@
+<script lang="ts">
+  import { onDestroy, onMount } from "svelte";
+  import uPlot from "uplot";
+
+  export interface Marker {
+    day: number;
+    label: string;
+    kind: "start" | "end";
+  }
+
+  interface Props {
+    title: string;
+    data: uPlot.AlignedData;
+    series: uPlot.Series[];
+    scales?: uPlot.Scales;
+    axes?: uPlot.Axis[];
+    markers?: Marker[];
+    refLine?: number | null;
+    height?: number;
+    configKey?: string; // change to rebuild the chart (series/scales changed)
+  }
+
+  let {
+    title,
+    data,
+    series,
+    scales = {},
+    axes,
+    markers = [],
+    refLine = null,
+    height = 170,
+    configKey = "",
+  }: Props = $props();
+
+  let el: HTMLDivElement;
+  let tip = $state<{ x: number; text: string } | null>(null);
+  let chart: uPlot | null = null;
+  let ro: ResizeObserver | null = null;
+  let builtKey = "";
+  let markersRef: Marker[] = [];
+  let refLineRef: number | null = null;
+
+  function markerPlugin(): uPlot.Plugin {
+    return {
+      hooks: {
+        draw: [
+          (u: uPlot) => {
+            const ctx = u.ctx;
+            const { top, height: h } = u.bbox;
+            ctx.save();
+            if (refLineRef !== null) {
+              const y = u.valToPos(refLineRef, "y", true);
+              if (y >= top && y <= top + h) {
+                ctx.strokeStyle = "rgba(120,120,120,0.9)";
+                ctx.setLineDash([4, 4]);
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(u.bbox.left, y);
+                ctx.lineTo(u.bbox.left + u.bbox.width, y);
+                ctx.stroke();
+              }
+            }
+            for (const m of markersRef) {
+              const x = u.valToPos(m.day, "x", true);
+              if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
+              ctx.strokeStyle = m.kind === "start" ? "rgba(214,39,40,0.75)" : "rgba(31,119,180,0.75)";
+              ctx.setLineDash(m.kind === "start" ? [] : [3, 3]);
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.moveTo(x, top);
+              ctx.lineTo(x, top + h);
+              ctx.stroke();
+            }
+            ctx.restore();
+          },
+        ],
+        setCursor: [
+          (u: uPlot) => {
+            const left = u.cursor.left ?? -1;
+            if (left < 0) {
+              tip = null;
+              return;
+            }
+            const near = markersRef.filter((m) => Math.abs(u.valToPos(m.day, "x") - left) < 6);
+            tip = near.length ? { x: left, text: near.map((m) => m.label).join("\n") } : null;
+          },
+        ],
+      },
+    };
+  }
+
+  function build() {
+    chart?.destroy();
+    const width = Math.max(200, el.clientWidth);
+    const opts: uPlot.Options = {
+      width,
+      height,
+      series,
+      scales: { x: { time: false }, ...scales },
+      axes: axes ?? [
+        { label: "day", size: 30, labelSize: 14 },
+        { size: 56, values: (_u, vals) => vals.map((v) => fmtAxis(v)) },
+      ],
+      legend: { live: true },
+      cursor: { drag: { x: true, y: false } },
+      plugins: [markerPlugin()],
+    };
+    chart = new uPlot(opts, data, el);
+    builtKey = configKey;
+  }
+
+  function fmtAxis(v: number | null): string {
+    if (v === null) return "";
+    const a = Math.abs(v);
+    if (a >= 1e9) return `${+(v / 1e9).toFixed(1)}B`;
+    if (a >= 1e6) return `${+(v / 1e6).toFixed(1)}M`;
+    if (a >= 1e3) return `${+(v / 1e3).toFixed(1)}k`;
+    return `${+v.toPrecision(3)}`;
+  }
+
+  onMount(() => {
+    build();
+    ro = new ResizeObserver(() => chart?.setSize({ width: Math.max(200, el.clientWidth), height }));
+    ro.observe(el);
+  });
+
+  onDestroy(() => {
+    ro?.disconnect();
+    chart?.destroy();
+  });
+
+  $effect(() => {
+    markersRef = markers;
+    refLineRef = refLine;
+    if (!chart) return;
+    if (configKey !== builtKey) build();
+    else chart.setData(data);
+  });
+</script>
+
+<figure class="chart">
+  <figcaption>{title}</figcaption>
+  <div class="plot" bind:this={el}></div>
+  {#if tip}
+    <div class="tip" style:left="{tip.x + 60}px">{tip.text}</div>
+  {/if}
+</figure>
+
+<style>
+  .chart {
+    margin: 0 0 0.75rem;
+    position: relative;
+  }
+  figcaption {
+    font-weight: 600;
+    font-size: 0.85rem;
+    margin-bottom: 0.15rem;
+  }
+  .plot {
+    width: 100%;
+  }
+  .tip {
+    position: absolute;
+    top: 1.6rem;
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    padding: 0.2rem 0.4rem;
+    font-size: 0.75rem;
+    white-space: pre;
+    pointer-events: none;
+    z-index: 2;
+    border-radius: 3px;
+  }
+</style>

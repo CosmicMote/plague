@@ -16,8 +16,13 @@ from numpy.typing import NDArray
 MAX_SEED = 2**63
 
 
+# Generated seeds use 53 bits so they survive a round trip through JavaScript numbers (the
+# browser UI displays, copies and re-submits them). Explicit seeds up to 2**63 - 1 are accepted.
+GENERATED_SEED_BITS = 53
+
+
 def resolve_seed(seed: int | None) -> int:
-    return secrets.randbits(63) if seed is None else int(seed)
+    return secrets.randbits(GENERATED_SEED_BITS) if seed is None else int(seed)
 
 
 def make_generators(seed: int) -> tuple[np.random.Generator, np.random.Generator]:

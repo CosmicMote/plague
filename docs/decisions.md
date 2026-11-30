@@ -155,3 +155,22 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   to the spec's `{name, updated_at, path}`.
 - `GET /api/meta` also returns the scenario JSON schema (for client-side ranges), state
   populations, national population by age, metric labels/units/fixed ranges, and airports.
+
+## Frontend (Phase 5)
+
+- **Generated seeds are 53-bit** (`secrets.randbits(53)`) instead of 63-bit: JavaScript numbers
+  cannot represent larger integers exactly, so a 63-bit seed displayed or copied in the browser
+  would not reproduce the run. The API still accepts explicit seeds up to 2^63 − 1; the UI
+  rejects seeds above `Number.MAX_SAFE_INTEGER`.
+- **Casing boundary** (`frontend/src/lib/case.ts`): snake→camel folds only `_` + lowercase letter,
+  so keys such as `doses_per_100k_per_day` ↔ `dosesPer_100kPerDay` round-trip losslessly; keys
+  without underscores (FIPS codes, `Ia`, `Is`) are untouched. Values are never converted, so
+  look-ups keyed by a *value* (metric names, intervention types) convert with `snakeToCamel`.
+- Large series and the county-metric array are kept outside Svelte's deep reactivity and
+  signalled with version counters.
+- Map colour scale: viridis; zero values are drawn in a neutral light grey (distinct from the
+  lowest positive value). "Auto" range = 99th percentile of positive county values, so one hot
+  county does not wash out the map; "Fixed" uses per-metric ranges from `/api/meta`.
+- The seed county is outlined throughout the run and labelled at day 0.
+- "Takes effect" messages show day `started_tick + 1`: the intervention acts during the next
+  step, so the first day whose results include it is `started_tick + 1`.
