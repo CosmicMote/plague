@@ -97,10 +97,11 @@
       height,
       series,
       scales: { x: { time: false }, ...scales },
-      axes: axes ?? [
-        { label: "day", size: 30, labelSize: 14 },
-        { size: 56, values: (_u, vals) => vals.map((v) => fmtAxis(v)) },
-      ],
+      // Value axes (index > 0) get compact labels (e.g. "400k") unless the caller
+      // supplies its own formatter; uPlot's default "400,000" overflows the gutter.
+      axes: (axes ?? [{ label: "day", size: 30, labelSize: 14 }, { size: 56 }]).map((a, i) =>
+        i > 0 && !a.values ? { ...a, values: (_u: uPlot, vals: number[]) => vals.map((v) => fmtAxis(v)) } : a,
+      ),
       legend: { live: true },
       cursor: { drag: { x: true, y: false } },
       plugins: [markerPlugin()],
