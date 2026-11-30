@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { MAP_PALETTE, VIRIDIS_CSS, type ScaleType } from "../lib/colors";
+  import { MAP_PALETTE, type Ramp, type ScaleType } from "../lib/colors";
   import { theme } from "../lib/stores/theme.svelte";
   import { fmtNum } from "../lib/format";
 
@@ -8,8 +8,9 @@
     unit: string;
     max: number;
     scale: ScaleType;
+    ramp: Ramp;
   }
-  let { label, unit, max, scale }: Props = $props();
+  let { label, unit, max, scale, ramp }: Props = $props();
 
   const ticks = $derived.by(() => {
     const fracs = [0, 0.25, 0.5, 0.75, 1];
@@ -24,7 +25,7 @@
   <div class="title">{label} <span class="unit">({unit}, {scale})</span></div>
   <div class="row">
     <span class="zero" style:background="rgb({MAP_PALETTE[theme.current].zero.slice(0, 3).join(',')})" title="zero"></span>
-    <div class="bar" style:background={VIRIDIS_CSS}></div>
+    <div class="bar" style:background={ramp.css}></div>
   </div>
   <div class="ticks">
     <span class="zero-label">0</span>

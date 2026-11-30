@@ -2,7 +2,7 @@
   import { Deck, OrthographicView, type PickingInfo } from "@deck.gl/core";
   import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
   import { onDestroy, onMount } from "svelte";
-  import { autoMax, colorFor, MAP_PALETTE } from "../lib/colors";
+  import { autoMax, colorFor, MAP_PALETTE, rampForMetric } from "../lib/colors";
   import { snakeToCamel } from "../lib/case";
   import { fmtInt, fmtNum, fmtPct } from "../lib/format";
   import { sim } from "../lib/stores/sim.svelte";
@@ -79,13 +79,14 @@
     const selState = sim.selectionScope.startsWith("state:") ? sim.selectionScope.slice(6) : null;
     const seed = sim.seedCounty;
     const pal = MAP_PALETTE[theme.current];
+    const ramp = rampForMetric(ui.metric);
     const layers: unknown[] = [
       new GeoJsonLayer({
         id: "counties",
         data: counties as never,
         filled: true,
         stroked: borderAlpha > 0,
-        getFillColor: ((f: Feature) => colorFor(vals ? vals[f.properties.index] : 0, max, scale, pal.zero)) as never,
+        getFillColor: ((f: Feature) => colorFor(vals ? vals[f.properties.index] : 0, max, scale, ramp, pal.zero)) as never,
         getLineColor: [...pal.countyLine, borderAlpha],
         lineWidthUnits: "pixels",
         getLineWidth: 0.5,
@@ -125,7 +126,7 @@
           data: { type: "FeatureCollection", features: [counties.features[seed.index]] } as never,
           filled: false,
           stroked: true,
-          getLineColor: [230, 85, 13, 255],
+          getLineColor: pal.seed,
           lineWidthUnits: "pixels",
           getLineWidth: 2.5,
         }),
@@ -268,7 +269,7 @@
     <button onclick={resetView}>Reset view</button>
   </div>
   {#if info}
-    <div class="legend-pos"><MapLegend label={info.label} unit={info.unit} max={range} scale={ui.scale} /></div>
+    <div class="legend-pos"><MapLegend label={info.label} unit={info.unit} max={range} scale={ui.scale} ramp={rampForMetric(ui.metric)} /></div>
   {/if}
   {#if hoverInfo}
     <div class="tooltip" style:left="{hover!.x + 14}px" style:top="{hover!.y + 14}px">

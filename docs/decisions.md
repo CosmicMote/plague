@@ -168,8 +168,12 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   look-ups keyed by a *value* (metric names, intervention types) convert with `snakeToCamel`.
 - Large series and the county-metric array are kept outside Svelte's deep reactivity and
   signalled with version counters.
-- Map colour scale: viridis; zero values are drawn in a neutral light grey (distinct from the
-  lowest positive value). "Auto" range = 99th percentile of positive county values, so one hot
+- Map colour scales: the harm metrics (active infections, new infections, hospitalized,
+  cumulative deaths) use a severity ramp ending in red (ColorBrewer YlOrRd, trimmed: no
+  near-white low end, no near-black top), so colour itself signals how bad things are; it is
+  colour-blind-safe because lightness falls monotonically. Immune fraction, where high is good,
+  keeps viridis. Zero values are drawn in a neutral grey (distinct from the lowest positive
+  value). The seed-county outline is blue so it stands out on the yellow-red ramp. "Auto" range = 99th percentile of positive county values, so one hot
   county does not wash out the map; "Fixed" uses per-metric ranges from `/api/meta`.
 - The seed county is outlined throughout the run and labelled at day 0.
 - "Takes effect" messages show day `started_tick + 1`: the intervention acts during the next
