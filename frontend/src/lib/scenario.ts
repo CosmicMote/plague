@@ -154,3 +154,30 @@ export function todayIso(): string {
 export function clone<T>(v: T): T {
   return JSON.parse(JSON.stringify(v));
 }
+
+export interface ScenarioDiff {
+  path: string;
+  a: unknown;
+  b: unknown;
+}
+
+/** Settings where scenario B differs from A, ignoring the name, notes and run settings
+ * (run settings are shared in compare mode). Arrays are compared as whole values. */
+export function scenarioDiff(a: Scenario, b: Scenario): ScenarioDiff[] {
+  const out: ScenarioDiff[] = [];
+  const skip = new Set(["name", "notes", "run", "resolvedSeed"]);
+  const walk = (x: unknown, y: unknown, path: string) => {
+    const isObj = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+    if (isObj(x) && isObj(y)) {
+      const keys = new Set([...Object.keys(x as object), ...Object.keys(y as object)]);
+      for (const k of keys) {
+        if (!path && skip.has(k)) continue;
+        walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], path ? `${path}.${k}` : k);
+      }
+    } else if (JSON.stringify(x) !== JSON.stringify(y)) {
+      out.push({ path, a: x, b: y });
+    }
+  };
+  walk(a, b, "");
+  return out;
+}

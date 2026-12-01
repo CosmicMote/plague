@@ -5,6 +5,11 @@ async function currentDay(page: Page): Promise<number> {
   return Number(text.replace(/\D+/g, ""));
 }
 
+// Each test starts from the setup screen: discard any run left by an earlier test.
+test.beforeEach(async ({ request }) => {
+  await request.delete("/api/sim");
+});
+
 test("start a preset, play, pause, apply and end an intervention", async ({ page }) => {
   await page.goto("/");
 

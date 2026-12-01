@@ -207,3 +207,29 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   measles.
 - Diseases that are not person-to-person (vector-, water-, food-borne, sexual networks) or whose
   key feature is infant severity (pertussis, RSV; the youngest age band is 0–17) were left out.
+
+## Compare mode (post-v1)
+
+- Up to two runs, "a" and "b", share one clock: the runner steps both in each tick (in one
+  worker-thread call, under the same lock), and status and speed belong to the session (stored
+  on run "a"). Two runs is a deliberate limit.
+- **Branching** deep-copies the engine (state, history, interventions and RNG state); the data
+  bundle is shared read-only. With no changes the branch reproduces the original exactly, so any
+  difference is caused by what the user changed. A branch inherits the interventions active at
+  the branch day.
+- **Comparing two scenarios** from setup: run "b" always takes run "a"'s run settings (start
+  date, length, deterministic) and resolved seed; its own run settings are ignored. Seed-county
+  choice depends only on the seed and the seeding settings, so it matches unless B changes them.
+- The run pauses automatically when every run's outbreak is over.
+- Protocol: single-run messages are unchanged. Compare mode adds a `b` member to hello, history,
+  selection and frame messages, a `run` tag on per-run events, and `runs: 2` on frames whose
+  binary message then carries run "a" then run "b" metrics. REST: per-run endpoints take
+  `?run=a|b` (default a); `POST /api/sim` accepts `scenario_b`; `POST /api/sim/branch` and
+  `POST /api/sim/compare/end {keep}` start and end comparisons.
+- UI: the A and B maps share one colour range so equal colours mean equal values; the Δ map is
+  B − A (negated for immune fraction, where higher is better) on a colour-blind-safe blue/red
+  ramp whose midpoint matches the theme. Charts draw a branch only from its branch day, since
+  earlier days are shared history. Two maps are shown side by side when the map area is at
+  least 1000 px wide, otherwise one map with an A / B / Δ switch; the user can override.
+- Playwright now runs with one worker and each test deletes any existing run first, because
+  the server holds a single simulation.

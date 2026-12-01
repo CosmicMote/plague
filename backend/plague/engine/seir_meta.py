@@ -6,6 +6,7 @@ are computed from the start-of-day state and applied together (spec 7.6).
 
 from __future__ import annotations
 
+import copy
 import datetime as dt
 from dataclasses import dataclass
 from typing import Any
@@ -510,6 +511,16 @@ class SeirMetaEngine:
         out[3] = per_county[H_] * scale
         out[4] = (per_county[R_] + per_county[V_]) / pop
         return out
+
+    def clone(self) -> SeirMetaEngine:
+        """An independent copy at the current tick: state, history, interventions and RNG state.
+
+        Stepping the copy with the same interventions reproduces the original exactly. The
+        bundle (and arrays taken straight from it) are read-only and shared, not copied.
+        """
+        b = self.bundle
+        memo = {id(x): x for x in (b, b.contact, b.state_membership, b.county_state_index)}
+        return copy.deepcopy(self, memo)
 
     def current_result(self) -> StepResult:
         """Latest point without advancing (for reconnects); does not append history."""

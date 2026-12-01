@@ -5,7 +5,7 @@
   import { ui } from "./lib/stores/ui.svelte";
   import ChartsPanel from "./components/Charts/ChartsPanel.svelte";
   import InterventionPanel from "./components/InterventionPanel.svelte";
-  import MapView from "./components/MapView.svelte";
+  import MapArea from "./components/MapArea.svelte";
   import ScenarioForm from "./components/ScenarioForm.svelte";
   import StatusLine from "./components/StatusLine.svelte";
   import TransportBar from "./components/TransportBar.svelte";
@@ -30,9 +30,11 @@
     ui.view = sim.simId ? "main" : "setup";
   });
 
-  async function exportRun(format: string, scope: string) {
-    window.location.href = `/api/sim/export?format=${format}&scope=${scope}`;
+  async function exportRun(format: string, scope: string, run: "a" | "b" = "a") {
+    window.location.href = `/api/sim/export?format=${format}&scope=${scope}${run === "b" ? "&run=b" : ""}`;
   }
+
+  const activeCount = $derived(sim.runs.reduce((n, r) => n + r.interventions.filter((x) => x.endedTick === null).length, 0));
 
   void api;
 </script>
@@ -54,22 +56,25 @@
       <div class="banner" role="status">{ui.banner} <button class="x" onclick={() => (ui.banner = null)} aria-label="Dismiss">✕</button></div>
     {/if}
     <main class="body">
-      <section class="map"><MapView /></section>
+      <section class="map"><MapArea /></section>
       <section class="side">
         <div class="tabs" role="tablist">
           <button role="tab" aria-selected={ui.tab === "charts"} class:on={ui.tab === "charts"} onclick={() => (ui.tab = "charts")}>Charts</button>
           <button role="tab" aria-selected={ui.tab === "interventions"} class:on={ui.tab === "interventions"} onclick={() => (ui.tab = "interventions")}>
-            Interventions{sim.interventions.filter((r) => r.endedTick === null).length ? ` (${sim.interventions.filter((r) => r.endedTick === null).length})` : ""}
+            Interventions{activeCount ? ` (${activeCount})` : ""}
           </button>
           <span class="spacer"></span>
           <details class="export">
             <summary>Export</summary>
             <div class="menu">
-              <button onclick={() => exportRun("json", "states")}>Run JSON (national + states)</button>
-              <button onclick={() => exportRun("csv", "national")}>national.csv</button>
-              <button onclick={() => exportRun("csv", "states")}>states.csv</button>
-              <button onclick={() => exportRun("csv", "counties")}>counties.csv (large)</button>
-              <button onclick={() => exportRun("json", "counties")}>Run JSON + counties (large)</button>
+              {#each sim.runs as r (r.key)}
+                {#if sim.b}<div class="menu-head">Run {r.key.toUpperCase()} · {r.label}</div>{/if}
+                <button onclick={() => exportRun("json", "states", r.key)}>Run JSON (national + states)</button>
+                <button onclick={() => exportRun("csv", "national", r.key)}>national.csv</button>
+                <button onclick={() => exportRun("csv", "states", r.key)}>states.csv</button>
+                <button onclick={() => exportRun("csv", "counties", r.key)}>counties.csv (large)</button>
+                <button onclick={() => exportRun("json", "counties", r.key)}>Run JSON + counties (large)</button>
+              {/each}
             </div>
           </details>
         </div>
@@ -149,6 +154,12 @@
     padding: 0.4rem;
     border-radius: 4px;
     min-width: 230px;
+  }
+  .menu-head {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted);
+    margin-top: 0.2rem;
   }
   .tabbody {
     overflow-y: auto;

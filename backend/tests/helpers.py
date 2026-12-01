@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 
 from plague.data.synthetic import synthetic_bundle
@@ -42,3 +44,30 @@ def run(engine: SeirMetaEngine, days: int, check: bool = False):
         if check:
             engine.check_invariants()
     return results
+
+
+# ------------------------------------------------------------------ API helpers
+
+
+def new_sim(client, **overrides):
+    scenario = {"name": "API test", "run": {"seed": 1234, "start_date": "2026-12-01"}}
+    for k, v in overrides.items():
+        scenario.setdefault(k, {}).update(v) if isinstance(v, dict) else scenario.update({k: v})
+    r = client.post("/api/sim", json={"scenario": scenario})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def step(client, n=1):
+    for _ in range(n):
+        assert client.post("/api/sim/control", json={"action": "step"}).status_code == 200
+
+
+def recv_until(ws, type_, limit=50):
+    for _ in range(limit):
+        msg = ws.receive()
+        if msg.get("text"):
+            data = json.loads(msg["text"])
+            if data["type"] == type_:
+                return data
+    raise AssertionError(f"no {type_} message")

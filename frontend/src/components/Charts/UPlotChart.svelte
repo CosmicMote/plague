@@ -14,6 +14,7 @@
     day: number;
     label: string;
     kind: "start" | "end";
+    color?: string; // overrides the default start/end colour (compare mode tags runs)
   }
 
   interface Props {
@@ -73,7 +74,7 @@
             for (const m of markersRef) {
               const x = u.valToPos(m.day, "x", true);
               if (x < u.bbox.left || x > u.bbox.left + u.bbox.width) continue;
-              ctx.strokeStyle = m.kind === "start" ? "rgba(214,39,40,0.75)" : "rgba(31,119,180,0.75)";
+              ctx.strokeStyle = m.color ?? (m.kind === "start" ? "rgba(214,39,40,0.75)" : "rgba(31,119,180,0.75)");
               ctx.setLineDash(m.kind === "start" ? [] : [3, 3]);
               ctx.lineWidth = 1.5;
               ctx.beginPath();

@@ -25,6 +25,9 @@
   --warn-bg: #fff5dc;
   --note-fg: #8a3b00;
   --invalid-bg: #fff4f4;
+  --run-a: #0072b2;
+  --run-b: #d55e00;
+  --better: #2166ac; /* "B better than A" (matches the Δ map's blue) */
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif;
   color: var(--fg);
@@ -57,6 +60,9 @@
   --warn-bg: #3a2e12;
   --note-fg: #f0a46b;
   --invalid-bg: #3a1d1d;
+  --run-a: #56b4e9;
+  --run-b: #e69f00;
+  --better: #6aaed6;
   color-scheme: dark;
 }
 

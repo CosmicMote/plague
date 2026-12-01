@@ -10,11 +10,21 @@ from pydantic import ValidationError
 
 from plague import export
 from plague.api.errors import ApiError
-from plague.api.schemas import ControlRequest, InterventionCreate, InterventionPatch, field_errors
+from plague.api.schemas import (
+    BranchRequest,
+    ControlRequest,
+    EndCompareRequest,
+    InterventionCreate,
+    InterventionPatch,
+    field_errors,
+)
 from plague.runner import RunnerError, SimRunner
 from plague.scenario import Scenario
 
 router = APIRouter(prefix="/api/sim")
+
+# Which run a per-run request targets: "a" (the primary run) or "b" (compare mode).
+RunParam = Query("a", pattern="^(a|b)$")
 
 
 def _runner(request: Request) -> SimRunner:
@@ -33,7 +43,10 @@ def parse_scenario(data: Any, prefix: str = "scenario.") -> Scenario:
 @router.post("")
 async def create(request: Request, body: dict[str, Any] = Body(...)) -> dict:
     scenario = parse_scenario(body.get("scenario"))
-    return await _runner(request).create(scenario)
+    scenario_b = None
+    if body.get("scenario_b") is not None:
+        scenario_b = parse_scenario(body.get("scenario_b"), "scenario_b.")
+    return await _runner(request).create(scenario, scenario_b)
 
 
 @router.get("")
@@ -50,40 +63,52 @@ async def delete(request: Request) -> dict:
     return {"status": "idle"}
 
 
+@router.post("/branch")
+async def branch(request: Request, body: BranchRequest) -> dict:
+    """Start compare mode: run "b" becomes a copy of run "a" at the current day."""
+    return await _runner(request).branch(body.label)
+
+
+@router.post("/compare/end")
+async def end_compare(request: Request, body: EndCompareRequest) -> dict:
+    """Leave compare mode, keeping run "a" or run "b"."""
+    return await _runner(request).end_compare(body.keep)
+
+
 @router.post("/control")
 async def control(request: Request, body: ControlRequest) -> dict:
     return await _runner(request).control(body.action, body.ticks_per_second)
 
 
 @router.get("/interventions")
-async def list_interventions(request: Request) -> dict:
-    return {"interventions": _runner(request).interventions()}
+async def list_interventions(request: Request, run: str = RunParam) -> dict:
+    return {"interventions": _runner(request).interventions(run)}
 
 
 @router.post("/interventions", status_code=201)
-async def add_intervention(request: Request, body: InterventionCreate) -> dict:
+async def add_intervention(request: Request, body: InterventionCreate, run: str = RunParam) -> dict:
     return await _runner(request).add_intervention(
-        body.type, body.scope, body.params, body.ramp_days
+        body.type, body.scope, body.params, body.ramp_days, run=run
     )
 
 
 @router.patch("/interventions/{intervention_id}")
 async def modify_intervention(
-    request: Request, intervention_id: str, body: InterventionPatch
+    request: Request, intervention_id: str, body: InterventionPatch, run: str = RunParam
 ) -> dict:
     return await _runner(request).modify_intervention(
-        intervention_id, body.model_dump(exclude_unset=True)
+        intervention_id, body.model_dump(exclude_unset=True), run
     )
 
 
 @router.delete("/interventions/{intervention_id}")
-async def end_intervention(request: Request, intervention_id: str) -> dict:
-    return await _runner(request).end_intervention(intervention_id)
+async def end_intervention(request: Request, intervention_id: str, run: str = RunParam) -> dict:
+    return await _runner(request).end_intervention(intervention_id, run)
 
 
 @router.get("/series")
-async def series(request: Request, scope: str = Query("national")) -> dict:
-    return await _runner(request).series(scope)
+async def series(request: Request, scope: str = Query("national"), run: str = RunParam) -> dict:
+    return await _runner(request).series(scope, run)
 
 
 @router.get("/export")
@@ -91,11 +116,12 @@ async def export_run(
     request: Request,
     format: str = Query("json", pattern="^(csv|json)$"),
     scope: str = Query("national", pattern="^(national|states|counties)$"),
+    run: str = RunParam,
 ):
     runner = _runner(request)
-    sim = runner.sim
-    if sim is None:
+    if runner.sim is None:
         raise RunnerError("not_found", "no simulation")
+    sim = runner.sim_for(run)
     # Snapshot under the lock so a running sim does not change underneath the export.
     async with runner.lock:
         meta = runner.run_metadata(sim)
@@ -116,7 +142,9 @@ async def export_run(
                     )
                 )
             )
-    slug = "".join(ch if ch.isalnum() else "-" for ch in sim.scenario.name.lower()).strip("-")
+    name = sim.label if runner.sim_b is not None else sim.scenario.name
+    slug = "".join(ch if ch.isalnum() else "-" for ch in name.lower()).strip("-")
+    slug = "-".join(p for p in slug.split("-") if p)
     filename = f"{slug or 'run'}-{sim.info.resolved_seed}-{scope}.{format}"
     headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
     media = "text/csv" if format == "csv" else "application/json"

@@ -1,4 +1,9 @@
-"""SimRunner: owns the single active simulation, paces ticks, and fans frames out to clients.
+"""SimRunner: owns the active simulation, paces ticks, and fans frames out to clients.
+
+Compare mode: besides the primary run "a" there may be a second run "b", created either from a
+second scenario or by branching run "a" at its current tick. Both runs share one clock: they are
+stepped together, and status and speed belong to the session (stored on run "a"). Single-run
+behaviour and messages are unchanged; run "b" appears only as an extra ``b`` member.
 
 Rules (spec 4, 8.4):
 - The engine only knows ticks. The runner calls ``engine.step()`` in a worker thread, scheduling
@@ -43,6 +48,7 @@ log = logging.getLogger("plague.runner")
 SPEEDS = (0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0)
 DEFAULT_SPEED = 2.0
 MAX_FPS = 30.0
+RUNS = ("a", "b")
 
 
 class RunnerError(Exception):
@@ -62,9 +68,11 @@ class Sim:
     engine: Engine
     info: RunInfo
     seed_county: dict[str, Any]
-    status: str = "paused"
-    speed: float = DEFAULT_SPEED
+    status: str = "paused"  # session status; only meaningful on run "a"
+    speed: float = DEFAULT_SPEED  # session speed; only meaningful on run "a"
     created_at: str = ""
+    label: str = ""
+    branched_at: int | None = None  # tick at which run "b" was branched from run "a"
 
 
 @dataclass(eq=False)
@@ -73,6 +81,8 @@ class Client:
     scope: str = "national"
     national_points: list[dict] = field(default_factory=list)
     selection_points: list[dict] = field(default_factory=list)
+    b_national_points: list[dict] = field(default_factory=list)
+    b_selection_points: list[dict] = field(default_factory=list)
     events: list[dict] = field(default_factory=list)
     messages: list[dict] = field(default_factory=list)  # hello/history/event, sent before frames
     frame_due: bool = False
@@ -85,58 +95,136 @@ class SimRunner:
     def __init__(self, bundle: Bundle, engine_factory: Callable[[], Engine] = SeirMetaEngine):
         self.bundle = bundle
         self.engine_factory = engine_factory
-        self.sim: Sim | None = None
+        self.sim: Sim | None = None  # run "a"
+        self.sim_b: Sim | None = None  # run "b" (compare mode)
         self.lock = asyncio.Lock()
         self.clients: set[Client] = set()
         self._loop_task: asyncio.Task | None = None
         self._loop_wake = asyncio.Event()
         self.latest_metrics: np.ndarray | None = None
         self.latest_states: dict[str, dict] = {}
+        self.latest_metrics_b: np.ndarray | None = None
+        self.latest_states_b: dict[str, dict] = {}
         self.state_fips = set(bundle.state_fips_list)
 
     # ------------------------------------------------------------------ lifecycle
 
-    async def create(self, scenario: Scenario) -> dict:
-        await self._stop_loop()
+    async def _make_sim(self, scenario: Scenario, field_prefix: str = "") -> Sim:
         engine = self.engine_factory()
         try:
             info = await asyncio.to_thread(engine.initialize, scenario, self.bundle)
         except ValueError as e:
-            raise RunnerError("validation", str(e)) from e
+            raise RunnerError("validation", f"{field_prefix}{e}") from e
         c = self.bundle.counties[info.seed_county_index]
-        seed_county = {
-            "index": c.index,
-            "fips": c.fips,
-            "name": c.name,
-            "state": c.state_abbr,
-            "state_fips": c.state_fips,
-        }
-        async with self.lock:
-            self.sim = Sim(
-                id=str(uuid.uuid4()),
-                scenario=scenario,
-                engine=engine,
-                info=info,
-                seed_county=seed_county,
-                created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+        return Sim(
+            id=str(uuid.uuid4()),
+            scenario=scenario,
+            engine=engine,
+            info=info,
+            seed_county={
+                "index": c.index,
+                "fips": c.fips,
+                "name": c.name,
+                "state": c.state_abbr,
+                "state_fips": c.state_fips,
+            },
+            created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+            label=scenario.name,
+        )
+
+    async def create(self, scenario: Scenario, scenario_b: Scenario | None = None) -> dict:
+        """Start a run, or (with ``scenario_b``) a comparison of two runs from day 0.
+
+        Run "b" always shares run "a"'s run settings (start date, length, deterministic) and its
+        resolved seed, so the runs stay in lock step and differ only by scenario, not by chance.
+        """
+        await self._stop_loop()
+        sim = await self._make_sim(scenario)
+        sim_b = None
+        if scenario_b is not None:
+            scenario_b = scenario_b.model_copy(deep=True)
+            scenario_b.run = scenario.run.model_copy(
+                update={"seed": sim.info.resolved_seed}, deep=True
             )
-            result = engine.current_result()
+            sim_b = await self._make_sim(scenario_b, "scenario B: ")
+        async with self.lock:
+            self.sim, self.sim_b = sim, sim_b
+            result = sim.engine.current_result()
             self.latest_metrics = result.county_metrics
             self.latest_states = result.states
+            if sim_b is not None:
+                result_b = sim_b.engine.current_result()
+                self.latest_metrics_b = result_b.county_metrics
+                self.latest_states_b = result_b.states
+            else:
+                self.latest_metrics_b, self.latest_states_b = None, {}
         log.info(
-            "sim_created sim_id=%s seed=%s seed_county=%s name=%r deterministic=%s",
-            self.sim.id,
-            info.resolved_seed,
-            c.fips,
+            "sim_created sim_id=%s seed=%s seed_county=%s name=%r deterministic=%s compare=%s",
+            sim.id,
+            sim.info.resolved_seed,
+            sim.seed_county["fips"],
             scenario.name,
             scenario.run.deterministic,
+            sim_b is not None,
         )
         await self._resync_all()
         return self.create_response()
 
+    async def branch(self, label: str | None = None) -> dict:
+        """Start compare mode by copying run "a" at its current tick into run "b"."""
+        sim = self._require()
+        if self.sim_b is not None:
+            raise RunnerError("conflict", "a comparison is already running; end it first")
+        async with self.lock:
+            tick = sim.engine.tick
+            engine = await asyncio.to_thread(sim.engine.clone)
+            self.sim_b = Sim(
+                id=str(uuid.uuid4()),
+                scenario=sim.scenario.model_copy(deep=True),
+                engine=engine,
+                info=sim.info,
+                seed_county=sim.seed_county,
+                created_at=dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
+                label=(label or "").strip() or f"Branch at day {tick}",
+                branched_at=tick,
+            )
+            if not sim.label:
+                sim.label = "Original"
+            self.latest_metrics_b = self.latest_metrics
+            self.latest_states_b = self.latest_states
+        log.info("sim_branched sim_id=%s day=%s label=%r", sim.id, tick, self.sim_b.label)
+        await self._resync_all()
+        return self.create_response()
+
+    async def end_compare(self, keep: str = "a") -> dict:
+        """Leave compare mode, keeping run "a" or run "b" as the single run."""
+        self._require()
+        if self.sim_b is None:
+            raise RunnerError("not_found", "no comparison is running")
+        if keep not in RUNS:
+            raise RunnerError("validation", "keep must be 'a' or 'b'", {"keep": "invalid"})
+        was_running = self.sim is not None and self.sim.status == "running"
+        await self._stop_loop()
+        async with self.lock:
+            a, b = self.sim, self.sim_b
+            assert a is not None and b is not None
+            if keep == "b":
+                b.status, b.speed = a.status, a.speed
+                self.sim = b
+                self.latest_metrics = self.latest_metrics_b
+                self.latest_states = self.latest_states_b
+            self.sim_b = None
+            self.latest_metrics_b, self.latest_states_b = None, {}
+        log.info("compare_ended keep=%s", keep)
+        if was_running and self.sim is not None:
+            self.sim.status = "running"
+            self._start_loop()
+        await self._resync_all()
+        return self.status()
+
     def create_response(self) -> dict:
         sim = self._require()
-        return {
+        out = {
             "sim_id": sim.id,
             "resolved_seed": sim.info.resolved_seed,
             "seed_county": sim.seed_county,
@@ -144,6 +232,17 @@ class SimRunner:
             "status": sim.status,
             "day": sim.engine.tick,
         }
+        if self.sim_b is not None:
+            b = self.sim_b
+            out["b"] = {
+                "sim_id": b.id,
+                "label": b.label,
+                "branched_at": b.branched_at,
+                "resolved_seed": b.info.resolved_seed,
+                "seed_county": b.seed_county,
+                "derived_stats": b.info.derived_stats,
+            }
+        return out
 
     async def delete(self) -> None:
         self._require()
@@ -151,8 +250,11 @@ class SimRunner:
         async with self.lock:
             sim_id = self.sim.id if self.sim else None
             self.sim = None
+            self.sim_b = None
             self.latest_metrics = None
             self.latest_states = {}
+            self.latest_metrics_b = None
+            self.latest_states_b = {}
         log.info("sim_deleted sim_id=%s", sim_id)
         await self._resync_all()
 
@@ -165,6 +267,23 @@ class SimRunner:
         if self.sim is None:
             raise RunnerError("not_found", "no simulation; create one with POST /api/sim")
         return self.sim
+
+    def sim_for(self, run: str) -> Sim:
+        """The Sim for run "a" or "b"."""
+        if run not in RUNS:
+            raise RunnerError("validation", "run must be 'a' or 'b'", {"run": "invalid"})
+        sim = self._require()
+        if run == "b":
+            if self.sim_b is None:
+                raise RunnerError("not_found", "no comparison run; branch or start a comparison")
+            return self.sim_b
+        return sim
+
+    def _runs(self) -> list[tuple[str, Sim]]:
+        out = [("a", self.sim)] if self.sim is not None else []
+        if self.sim_b is not None:
+            out.append(("b", self.sim_b))
+        return out  # type: ignore[return-value]
 
     def status(self) -> dict:
         if self.sim is None:
@@ -184,6 +303,22 @@ class SimRunner:
             "seed_county": sim.seed_county,
             "derived_stats": sim.info.derived_stats,
             "created_at": sim.created_at,
+            "label": sim.label,
+            "b": self._run_info(self.sim_b) if self.sim_b is not None else None,
+        }
+
+    def _run_info(self, sim: Sim) -> dict:
+        """Per-run details (everything that is not session-level)."""
+        return {
+            "sim_id": sim.id,
+            "label": sim.label,
+            "branched_at": sim.branched_at,
+            "scenario": sim.scenario.model_dump(mode="json"),
+            "resolved_seed": sim.info.resolved_seed,
+            "seed_county": sim.seed_county,
+            "derived_stats": sim.info.derived_stats,
+            "outbreak_over": bool(getattr(sim.engine, "outbreak_over", False)),
+            "interventions": [self._record_out(sim, r) for r in sim.engine.interventions],
         }
 
     # ------------------------------------------------------------------ control
@@ -267,6 +402,8 @@ class SimRunner:
             self._broadcast_event({"type": "error", "message": "simulation step failed; paused"})
 
     async def _do_step(self, sim: Sim) -> None:
+        """Advance every run by one tick (lock step). ``sim`` is run "a", which holds the
+        session status."""
         async with self.lock:
             if sim is not self.sim:
                 return
@@ -274,27 +411,41 @@ class SimRunner:
             if sim.engine.tick >= max_days:
                 sim.status = "ended"
                 return
-            result: StepResult = await asyncio.to_thread(sim.engine.step)
-            self._publish(sim, result)
-            events = list(result.events)
+            runs = self._runs()
+            results: list[StepResult] = await asyncio.to_thread(
+                lambda: [s.engine.step() for _, s in runs]
+            )
+            events: list[dict] = []
+            for (key, s), result in zip(runs, results, strict=True):
+                self._publish(key, s, result)
+                events.extend({**e, "run": key} for e in result.events)
             if sim.engine.tick >= max_days:
                 sim.status = "ended"
                 events.append({"type": "max_days_reached", "day": sim.engine.tick})
                 events.append({"type": "status", "status": "ended"})
-            elif any(e["type"] == "outbreak_ended" for e in result.events):
+            elif any(e["type"] == "outbreak_ended" for e in events) and all(
+                getattr(s.engine, "outbreak_over", False) for _, s in runs
+            ):
+                # Pause once every run's outbreak is over.
                 if sim.status == "running":
                     sim.status = "paused"
                     events.append({"type": "status", "status": "paused"})
         for ev in events:
             self._broadcast_event(ev)
-            log.info("event type=%s day=%s", ev["type"], sim.engine.tick)
+            log.info("event type=%s run=%s day=%s", ev["type"], ev.get("run"), sim.engine.tick)
 
     # ------------------------------------------------------------------ interventions
 
     async def add_intervention(
-        self, type_: str, scope: str, params: dict | None, ramp_days: float | None, replaces=None
+        self,
+        type_: str,
+        scope: str,
+        params: dict | None,
+        ramp_days: float | None,
+        replaces=None,
+        run: str = "a",
     ) -> dict:
-        sim = self._require()
+        sim = self.sim_for(run)
         async with self.lock:
             rec = InterventionRecord(
                 id=str(uuid.uuid4()),
@@ -311,17 +462,18 @@ class SimRunner:
                 raise self._map(e) from e
             out = self._record_out(sim, rec)
         log.info(
-            "intervention_started id=%s type=%s scope=%s day=%s",
+            "intervention_started id=%s run=%s type=%s scope=%s day=%s",
             rec.id,
+            run,
             type_,
             scope,
             rec.started_tick,
         )
-        self._broadcast_event({"type": "intervention_started", "intervention": out})
+        self._broadcast_event({"type": "intervention_started", "intervention": out, "run": run})
         return out
 
-    async def end_intervention(self, intervention_id: str) -> dict:
-        sim = self._require()
+    async def end_intervention(self, intervention_id: str, run: str = "a") -> dict:
+        sim = self.sim_for(run)
         async with self.lock:
             try:
                 sim.engine.end_intervention(intervention_id)
@@ -329,12 +481,14 @@ class SimRunner:
                 raise self._map(e) from e
             rec = self._find(sim, intervention_id)
             out = self._record_out(sim, rec)
-        log.info("intervention_ended id=%s day=%s", intervention_id, rec.ended_tick)
-        self._broadcast_event({"type": "intervention_ended", "intervention": out})
+        log.info("intervention_ended id=%s run=%s day=%s", intervention_id, run, rec.ended_tick)
+        self._broadcast_event({"type": "intervention_ended", "intervention": out, "run": run})
         return out
 
-    async def modify_intervention(self, intervention_id: str, changes: dict) -> dict:
-        sim = self._require()
+    async def modify_intervention(
+        self, intervention_id: str, changes: dict, run: str = "a"
+    ) -> dict:
+        sim = self.sim_for(run)
         async with self.lock:
             old = self._find(sim, intervention_id)
             if old.ended_tick is not None:
@@ -349,11 +503,13 @@ class SimRunner:
                 validate(old.type, scope, params, ramp, self.state_fips)
             except InterventionError as e:
                 raise self._map(e) from e
-        await self.end_intervention(intervention_id)
-        return await self.add_intervention(old.type, scope, params, ramp, replaces=intervention_id)
+        await self.end_intervention(intervention_id, run)
+        return await self.add_intervention(
+            old.type, scope, params, ramp, replaces=intervention_id, run=run
+        )
 
-    def interventions(self) -> list[dict]:
-        sim = self._require()
+    def interventions(self, run: str = "a") -> list[dict]:
+        sim = self.sim_for(run)
         return [self._record_out(sim, r) for r in sim.engine.interventions]
 
     def _find(self, sim: Sim, intervention_id: str) -> InterventionRecord:
@@ -408,8 +564,8 @@ class SimRunner:
             s = eng.county_series(key, start)
         return jsonable(s)
 
-    async def series(self, scope: str) -> dict:
-        sim = self._require()
+    async def series(self, scope: str, run: str = "a") -> dict:
+        sim = self.sim_for(run)
         self.parse_scope(scope)
         async with self.lock:
             return {"scope": scope, "series": self._series_unlocked(sim, scope)}
@@ -421,6 +577,8 @@ class SimRunner:
             "resolved_seed": sim.info.resolved_seed,
             "seed_county": sim.seed_county,
             "intervention_log": [r.to_dict() for r in sim.engine.interventions],
+            "label": sim.label,
+            "branched_at": sim.branched_at,
         }
 
     # ------------------------------------------------------------------ websocket
@@ -449,14 +607,16 @@ class SimRunner:
         async with self.lock:
             client.scope = scope
             client.selection_points = []
+            client.b_selection_points = []
             if self.sim is not None:
-                client.messages.append(
-                    {
-                        "type": "selection",
-                        "scope": scope,
-                        "series": self._series_unlocked(self.sim, scope),
-                    }
-                )
+                msg = {
+                    "type": "selection",
+                    "scope": scope,
+                    "series": self._series_unlocked(self.sim, scope),
+                }
+                if self.sim_b is not None:
+                    msg["b"] = {"series": self._series_unlocked(self.sim_b, scope)}
+                client.messages.append(msg)
         client.wake.set()
 
     def _hello(self) -> dict:
@@ -484,12 +644,16 @@ class SimRunner:
             "outbreak_over": st["outbreak_over"],
             "max_days": st["max_days"],
             "interventions": [self._record_out(sim, r) for r in sim.engine.interventions],
+            "label": sim.label,
+            "b": self._run_info(self.sim_b) if self.sim_b is not None else None,
         }
 
     def _queue_resync(self, client: Client) -> None:
         """Queue hello (+ history and a frame) for a client. Caller holds the lock."""
         client.national_points.clear()
         client.selection_points.clear()
+        client.b_national_points.clear()
+        client.b_selection_points.clear()
         client.events.clear()
         client.messages = [self._hello()]
         if self.sim is not None:
@@ -497,14 +661,18 @@ class SimRunner:
                 self.parse_scope(client.scope)
             except RunnerError:
                 client.scope = "national"
-            client.messages.append(
-                {
-                    "type": "history",
-                    "national": self._series_unlocked(self.sim, "national"),
-                    "selection_scope": client.scope,
-                    "selection": self._series_unlocked(self.sim, client.scope),
+            history = {
+                "type": "history",
+                "national": self._series_unlocked(self.sim, "national"),
+                "selection_scope": client.scope,
+                "selection": self._series_unlocked(self.sim, client.scope),
+            }
+            if self.sim_b is not None:
+                history["b"] = {
+                    "national": self._series_unlocked(self.sim_b, "national"),
+                    "selection": self._series_unlocked(self.sim_b, client.scope),
                 }
-            )
+            client.messages.append(history)
             client.frame_due = True
         client.wake.set()
 
@@ -513,18 +681,27 @@ class SimRunner:
             for client in list(self.clients):
                 self._queue_resync(client)
 
-    def _publish(self, sim: Sim, result: StepResult) -> None:
-        """Record a step's output for every client. Caller holds the lock."""
-        self.latest_metrics = result.county_metrics
-        self.latest_states = result.states
+    def _publish(self, run: str, sim: Sim, result: StepResult) -> None:
+        """Record one run's step output for every client. Caller holds the lock."""
+        if run == "a":
+            self.latest_metrics = result.county_metrics
+            self.latest_states = result.states
+        else:
+            self.latest_metrics_b = result.county_metrics
+            self.latest_states_b = result.states
+        events = [{**e, "run": run} for e in result.events]
         cache: dict[str, dict] = {}
         for client in self.clients:
             scope = client.scope
             if scope not in cache:
                 cache[scope] = self._point_for(sim, result, scope)
-            client.national_points.append(result.national)
-            client.selection_points.append(cache[scope])
-            client.events.extend(result.events)
+            if run == "a":
+                client.national_points.append(result.national)
+                client.selection_points.append(cache[scope])
+            else:
+                client.b_national_points.append(result.national)
+                client.b_selection_points.append(cache[scope])
+            client.events.extend(events)
             client.frame_due = True
             client.wake.set()
 
@@ -590,7 +767,20 @@ class SimRunner:
             "events": client.events,
             "metrics_layout": "metric-major float32 little-endian [metric][county]",
         }
+        parts = [self.latest_metrics]
+        b = self.sim_b
+        if b is not None and self.latest_metrics_b is not None:
+            # Binary payload is run "a" then run "b", each metric-major [metric][county].
+            frame["runs"] = 2
+            frame["b"] = {
+                "outbreak_over": bool(getattr(b.engine, "outbreak_over", False)),
+                "national_points": client.b_national_points,
+                "selection_points": client.b_selection_points,
+                "states": self.latest_states_b,
+            }
+            parts.append(self.latest_metrics_b)
         client.national_points, client.selection_points, client.events = [], [], []
+        client.b_national_points, client.b_selection_points = [], []
         client.frame_due = False
-        metrics = np.ascontiguousarray(self.latest_metrics, dtype="<f4").tobytes()
+        metrics = b"".join(np.ascontiguousarray(p, dtype="<f4").tobytes() for p in parts)
         return frame, metrics

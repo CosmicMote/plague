@@ -8,45 +8,9 @@ import json
 
 import numpy as np
 import pytest
-from fastapi.testclient import TestClient
+from helpers import new_sim, recv_until, step
 
-from plague.config import REPO_ROOT, Settings
 from plague.engine.base import COUNTY_HISTORY_FIELDS, MAP_METRICS, POINT_FIELDS
-from plague.main import create_app
-
-
-@pytest.fixture(scope="module")
-def app(bundle, tmp_path_factory):
-    settings = Settings(
-        host="127.0.0.1",
-        port=0,
-        data_dir=tmp_path_factory.mktemp("var"),
-        log_level="warning",
-        bundle_dir=REPO_ROOT / "data" / "bundle",
-        frontend_dist=tmp_path_factory.mktemp("nodist"),
-    )
-    return create_app(settings, bundle)
-
-
-@pytest.fixture()
-def client(app):
-    with TestClient(app) as c:
-        yield c
-
-
-def new_sim(client, **overrides):
-    scenario = {"name": "API test", "run": {"seed": 1234, "start_date": "2026-12-01"}}
-    for k, v in overrides.items():
-        scenario.setdefault(k, {}).update(v) if isinstance(v, dict) else scenario.update({k: v})
-    r = client.post("/api/sim", json={"scenario": scenario})
-    assert r.status_code == 200, r.text
-    return r.json()
-
-
-def step(client, n=1):
-    for _ in range(n):
-        assert client.post("/api/sim/control", json={"action": "step"}).status_code == 200
-
 
 # ------------------------------------------------------------------ metadata
 
@@ -320,29 +284,19 @@ def test_scenario_store(client):
 # ------------------------------------------------------------------ websocket
 
 
-def _recv_until(ws, type_, limit=50):
-    for _ in range(limit):
-        msg = ws.receive()
-        if msg.get("text"):
-            data = json.loads(msg["text"])
-            if data["type"] == type_:
-                return data
-    raise AssertionError(f"no {type_} message")
-
-
 def test_websocket_handshake_and_frames(client, app, bundle):
     with client.websocket_connect("/ws/sim") as ws:
-        hello = _recv_until(ws, "hello")
+        hello = recv_until(ws, "hello")
         assert hello["sim_id"] is None and hello["status"] == "idle"
 
     created = new_sim(client)
     with client.websocket_connect("/ws/sim") as ws:
-        hello = _recv_until(ws, "hello")
+        hello = recv_until(ws, "hello")
         assert hello["sim_id"] == created["sim_id"] and hello["resolved_seed"] == 1234
         assert hello["seed_county"] == created["seed_county"]
-        history = _recv_until(ws, "history")
+        history = recv_until(ws, "history")
         assert history["national"]["day"] == [0] and history["selection_scope"] == "national"
-        frame = _recv_until(ws, "frame")
+        frame = recv_until(ws, "frame")
         binary = ws.receive()["bytes"]
         c = bundle.n_counties
         assert len(binary) == len(MAP_METRICS) * c * 4
@@ -354,22 +308,22 @@ def test_websocket_handshake_and_frames(client, app, bundle):
         assert frame["day"] == 0
 
         step(client, 1)
-        frame = _recv_until(ws, "frame")
+        frame = recv_until(ws, "frame")
         assert [p["day"] for p in frame["national_points"]] == [1]
         assert len(frame["states"]) == 49
         assert len(ws.receive()["bytes"]) == len(MAP_METRICS) * c * 4
 
         fips = created["seed_county"]["fips"]
         ws.send_json({"type": "select", "scope": f"county:{fips}"})
-        sel = _recv_until(ws, "selection")
+        sel = recv_until(ws, "selection")
         assert sel["scope"] == f"county:{fips}" and sel["series"]["day"] == [0, 1]
         step(client, 1)
-        frame = _recv_until(ws, "frame")
+        frame = recv_until(ws, "frame")
         assert frame["selection_scope"] == f"county:{fips}"
         assert frame["selection_points"][0]["day"] == 2
         assert "active_infections" in frame["selection_points"][0]
         ws.receive()  # binary
 
         client.post("/api/sim/interventions", json={"type": "distancing"})
-        ev = _recv_until(ws, "event")
+        ev = recv_until(ws, "event")
         assert ev["event"] == "intervention_started" and ev["intervention"]["type"] == "distancing"

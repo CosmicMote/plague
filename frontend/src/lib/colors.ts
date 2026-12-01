@@ -104,3 +104,35 @@ export function autoMax(values: Float32Array | null): number {
   pos.sort((a, b) => a - b);
   return pos[Math.min(pos.length - 1, Math.floor(pos.length * 0.99))] || 1;
 }
+
+// ------------------------------------------------------------------ compare mode
+
+/** Run colours for compare mode (Okabe-Ito; lighter variants on dark backgrounds). */
+export const RUN_COLORS: Record<"light" | "dark", { a: string; b: string }> = {
+  light: { a: "#0072B2", b: "#D55E00" },
+  dark: { a: "#56B4E9", b: "#E69F00" },
+};
+
+// Δ map (B − A): blue = B better, red = B worse; colour-blind-safe blue/red (ColorBrewer RdBu).
+// The midpoint matches the theme so "no difference" recedes into the background.
+const DIVERGING_STOPS = {
+  light: ["#2166ac", "#4393c3", "#92c5de", "#d1e5f0", "#f2f2f2", "#fddbc7", "#f4a582", "#d6604d", "#b2182b"],
+  dark: ["#6aaed6", "#3f7fb5", "#2c557d", "#2b3a4c", "#3a3f47", "#4f3132", "#7d3434", "#b8453a", "#ef6a55"],
+};
+export const DIVERGING: Record<"light" | "dark", Ramp> = {
+  light: ramp(DIVERGING_STOPS.light),
+  dark: ramp(DIVERGING_STOPS.dark),
+};
+
+/** Metrics where a higher value is good news (so B − A > 0 means B is better). */
+export function higherIsBetter(metric: string): boolean {
+  return metric === "immune_fraction";
+}
+
+/** Colour for a "how much worse is B" value w (> 0: B worse). Both runs zero → zero colour. */
+export function deltaColorFor(worse: number, bothZero: boolean, max: number, scale: ScaleType, ramp: Ramp, zero: RGBA): RGBA {
+  if (bothZero || !Number.isFinite(worse)) return zero;
+  const t = Math.sign(worse) * normalize(Math.abs(worse), max, scale); // -1..1
+  const i = Math.round((0.5 + 0.5 * t) * 255);
+  return [ramp.lut[i * 3], ramp.lut[i * 3 + 1], ramp.lut[i * 3 + 2], 255];
+}

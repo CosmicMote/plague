@@ -13,8 +13,8 @@
   const statusLabel = $derived(
     sim.status === "ended"
       ? "Ended"
-      : sim.outbreakOver
-        ? `${sim.status === "running" ? "Running" : "Paused"} · Outbreak over`
+      : sim.allOutbreaksOver
+        ? `${sim.status === "running" ? "Running" : "Paused"} · Outbreak${sim.compare ? "s" : ""} over`
         : sim.status === "running"
           ? "Running"
           : sim.status === "paused"
@@ -57,6 +57,36 @@
     }
   }
 
+  async function branch() {
+    busy = true;
+    try {
+      await api.post("/api/sim/branch", {});
+      ui.interventionRun = "b";
+      ui.tab = "interventions";
+      ui.banner = `Branched at day ${sim.day}: run B is an exact copy of run A so far. Interventions you start now apply only to the run selected in the Interventions tab.`;
+    } catch (e) {
+      sim.toast(e instanceof ApiError ? e.message : String(e), "error");
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function endCompare(keep: "a" | "b", menu: HTMLDetailsElement) {
+    menu.open = false;
+    busy = true;
+    try {
+      await api.post("/api/sim/compare/end", { keep });
+      ui.interventionRun = "a";
+      ui.editingIntervention = null;
+    } catch (e) {
+      sim.toast(e instanceof ApiError ? e.message : String(e), "error");
+    } finally {
+      busy = false;
+    }
+  }
+
+  let endMenu = $state<HTMLDetailsElement>();
+
   function newScenario() {
     if ((sim.status === "running" || sim.day > 0) && !window.confirm("Leave this run and set up a new scenario? The current run keeps going until you start a new one.")) return;
     ui.view = "setup";
@@ -98,7 +128,14 @@
   <div class="group day">
     <span class="daynum">Day {sim.day}</span>
     {#if sim.date}<span class="muted">· {sim.date}</span>{/if}
-    <span class="badge" class:running class:ended={sim.status === "ended"} class:over={sim.outbreakOver}>{statusLabel}</span>
+    <span class="badge" class:running class:ended={sim.status === "ended"} class:over={sim.allOutbreaksOver}>{statusLabel}</span>
+    {#if sim.b}
+      <span class="runs">
+        <span class="run run-a" title={sim.a.label}>A · {sim.a.label || "Run A"}</span>
+        <span class="vs">vs</span>
+        <span class="run run-b" title={sim.b.label}>B · {sim.b.label || "Run B"}</span>
+      </span>
+    {/if}
   </div>
   <div class="group">
     {#if sim.resolvedSeed !== null}
@@ -106,6 +143,17 @@
       <button onclick={copySeed} title="Copy seed">{copied ? "Copied" : "Copy"}</button>
     {/if}
     <span class="conn" class:bad={sim.connection !== "open"} title="Live connection">{sim.connection === "open" ? "● Live" : sim.connection === "connecting" ? "○ Connecting…" : "○ Disconnected — reconnecting"}</span>
+    {#if sim.b}
+      <details class="end" bind:this={endMenu}>
+        <summary>End compare</summary>
+        <div class="menu">
+          <button onclick={() => endCompare("a", endMenu!)} disabled={busy}>Keep A only <span class="muted">(discard B)</span></button>
+          <button onclick={() => endCompare("b", endMenu!)} disabled={busy}>Keep B only <span class="muted">(discard A)</span></button>
+        </div>
+      </details>
+    {:else if sim.simId}
+      <button onclick={branch} disabled={busy} title="Copy this run at the current day into a second run (B), then try different interventions on each">⑂ Branch</button>
+    {/if}
     <button onclick={newScenario}>New scenario</button>
     <ThemeToggle />
   </div>
@@ -161,5 +209,63 @@
   }
   .muted {
     color: var(--muted);
+  }
+  .runs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.8rem;
+    margin-left: 0.4rem;
+  }
+  .run {
+    max-width: 16rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0.05rem 0.45rem;
+    border-radius: 999px;
+    border: 1.5px solid;
+    font-weight: 600;
+  }
+  .run-a {
+    border-color: var(--run-a);
+    color: var(--run-a);
+  }
+  .run-b {
+    border-color: var(--run-b);
+    color: var(--run-b);
+  }
+  .vs {
+    color: var(--muted);
+  }
+  .end {
+    position: relative;
+    font-size: 0.85rem;
+  }
+  .end summary {
+    cursor: pointer;
+    list-style: none;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.25rem 0.6rem;
+    background: var(--panel-strong);
+  }
+  .end .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    background: var(--panel-strong);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 0.4rem;
+    min-width: 13rem;
+    box-shadow: 0 2px 8px var(--shadow);
+  }
+  .end .menu button {
+    text-align: left;
   }
 </style>

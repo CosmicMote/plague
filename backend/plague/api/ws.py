@@ -6,6 +6,10 @@ metrics, metric-major float32 little-endian, ``5 × C`` values), and ``event`` (
 kind in ``event``: intervention_started, intervention_ended, status, speed, outbreak_ended,
 max_days_reached, error).
 
+Compare mode adds a ``b`` member (run "b") to hello, history, selection and frame messages; a
+frame with ``runs: 2`` is followed by run "a" then run "b" metrics in one binary message, and
+per-run events carry ``run: "a" | "b"``.
+
 Client -> server: ``{"type": "select", "scope": "national" | "state:<fips>" | "county:<fips>"}``.
 """
 

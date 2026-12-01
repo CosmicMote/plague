@@ -27,12 +27,28 @@
     for (const [key, t] of catalog) if (!cards[key]) cards[key] = defaults(t);
   });
 
-  const active = $derived(sim.interventions.filter((r) => r.endedTick === null));
-  const history = $derived(sim.interventions.filter((r) => r.endedTick !== null));
-  const editing = $derived(ui.editingIntervention ? sim.interventions.find((r) => r.id === ui.editingIntervention) : undefined);
+  // In compare mode the panel acts on one run at a time (ui.interventionRun).
+  const run = $derived(sim.b ? sim.run(ui.interventionRun) : sim.a);
+  const other = $derived(sim.b ? sim.run(run.key === "a" ? "b" : "a") : null);
+  const q = $derived(sim.runQuery(run.key));
+  let applyBoth = $state(false);
+
+  const active = $derived(run.interventions.filter((r) => r.endedTick === null));
+  const history = $derived(run.interventions.filter((r) => r.endedTick !== null));
+  const editing = $derived(ui.editingIntervention ? run.interventions.find((r) => r.id === ui.editingIntervention) : undefined);
+
+  function runName(r: typeof run): string {
+    return `${r.key.toUpperCase()} · ${r.label || `Run ${r.key.toUpperCase()}`}`;
+  }
+
+  function switchRun(key: "a" | "b") {
+    if (key === ui.interventionRun) return;
+    ui.editingIntervention = null;
+    ui.interventionRun = key;
+  }
 
   function availability(key: string): { ok: boolean; note: string } {
-    const cm = sim.scenario?.countermeasures;
+    const cm = run.scenario?.countermeasures;
     const day = key === "vaccination" ? cm?.vaccineAvailableDay : key === "treatment" ? cm?.treatmentAvailableDay : undefined;
     if (day === undefined) return { ok: true, note: "" };
     if (day === null) return { ok: false, note: "Not available in this scenario" };
@@ -67,21 +83,25 @@
     try {
       let rec: Intervention;
       if (editing && snakeToCamel(editing.type) === key) {
-        rec = await api.patch<Intervention>(`/api/sim/interventions/${editing.id}`, {
+        rec = await api.patch<Intervention>(`/api/sim/interventions/${editing.id}${q}`, {
           scope: scopeString(card.scope),
           params: card.params,
           rampDays: card.ramp,
         });
         ui.editingIntervention = null;
       } else {
-        rec = await api.post<Intervention>("/api/sim/interventions", {
-          type: camelToSnake(key),
-          scope: scopeString(card.scope),
-          params: card.params,
-          rampDays: card.ramp,
-        });
+        const body = { type: camelToSnake(key), scope: scopeString(card.scope), params: card.params, rampDays: card.ramp };
+        rec = await api.post<Intervention>(`/api/sim/interventions${q}`, body);
+        if (other && applyBoth) {
+          try {
+            await api.post<Intervention>(`/api/sim/interventions${sim.runQuery(other.key)}`, body);
+          } catch (e) {
+            sim.toast(`Started in run ${run.key.toUpperCase()}, but not in run ${other.key.toUpperCase()}: ${e instanceof ApiError ? e.message : String(e)}`, "error", 8000);
+          }
+        }
       }
-      sim.toast(`${catalog.find(([k]) => k === key)?.[1].label} (${scopeLabel(rec.scope)}) takes effect on day ${rec.startedTick + 1} (next step).`);
+      const where = other ? (applyBoth && !editing ? " in both runs" : ` in run ${run.key.toUpperCase()}`) : "";
+      sim.toast(`${catalog.find(([k]) => k === key)?.[1].label} (${scopeLabel(rec.scope)}) takes effect${where} on day ${rec.startedTick + 1} (next step).`);
       for (const w of rec.warnings) sim.toast(w, "warn");
     } catch (e) {
       if (e instanceof ApiError) {
@@ -95,8 +115,8 @@
 
   async function end(r: Intervention) {
     try {
-      await api.del(`/api/sim/interventions/${r.id}`);
-      sim.toast(`Ending ${r.type.replace("_", " ")} (${scopeLabel(r.scope)}); it ramps down from day ${sim.day + 1}.`);
+      await api.del(`/api/sim/interventions/${r.id}${q}`);
+      sim.toast(`Ending ${r.type.replace("_", " ")} (${scopeLabel(r.scope)})${other ? ` in run ${run.key.toUpperCase()}` : ""}; it ramps down from day ${sim.day + 1}.`);
       if (ui.editingIntervention === r.id) ui.editingIntervention = null;
     } catch (e) {
       sim.toast(e instanceof ApiError ? e.message : String(e), "error");
@@ -127,8 +147,18 @@
 </script>
 
 <div class="panel">
+  {#if sim.b}
+    <div class="runpick">
+      <div class="seg" role="radiogroup" aria-label="Run to act on">
+        {#each sim.runs as r (r.key)}
+          <button role="radio" aria-checked={run.key === r.key} class="run-{r.key}" class:on={run.key === r.key} onclick={() => switchRun(r.key)}>{runName(r)}</button>
+        {/each}
+      </div>
+      <label class="both"><input type="checkbox" bind:checked={applyBoth} /> Start new interventions in both runs</label>
+    </div>
+  {/if}
   <section>
-    <h3>Active interventions ({active.length})</h3>
+    <h3>Active interventions{sim.b ? ` in run ${run.key.toUpperCase()}` : ""} ({active.length})</h3>
     {#if active.length === 0}
       <p class="muted">None. Start one below; actions work while paused or running.</p>
     {:else}
@@ -234,6 +264,46 @@
 </div>
 
 <style>
+  .runpick {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding-bottom: 0.5rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .runpick .seg {
+    display: flex;
+  }
+  .runpick .seg button {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 0;
+    border-width: 1.5px;
+  }
+  .runpick .seg button:first-child {
+    border-radius: 4px 0 0 4px;
+  }
+  .runpick .seg button:last-child {
+    border-radius: 0 4px 4px 0;
+    margin-left: -1px;
+  }
+  .runpick .run-a.on {
+    border-color: var(--run-a);
+    box-shadow: inset 0 -3px 0 var(--run-a);
+    font-weight: 600;
+  }
+  .runpick .run-b.on {
+    border-color: var(--run-b);
+    box-shadow: inset 0 -3px 0 var(--run-b);
+    font-weight: 600;
+  }
+  .both {
+    font-size: 0.8rem;
+  }
   .panel {
     padding: 0.25rem 0.6rem;
   }

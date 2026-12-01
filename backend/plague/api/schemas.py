@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from plague.scenario import Scenario
 
 __all__ = [
+    "BranchRequest",
     "ControlRequest",
+    "EndCompareRequest",
     "InterventionCreate",
     "InterventionPatch",
     "Scenario",
@@ -24,6 +26,14 @@ class _Req(BaseModel):
 class ControlRequest(_Req):
     action: Literal["play", "pause", "step", "set_speed"]
     ticks_per_second: float | None = None
+
+
+class BranchRequest(_Req):
+    label: str | None = Field(None, max_length=80)
+
+
+class EndCompareRequest(_Req):
+    keep: Literal["a", "b"] = "a"
 
 
 class InterventionCreate(_Req):

@@ -3,17 +3,25 @@
   import { api, ApiError } from "../lib/api";
   import { snakeToCamel, toCamel, toSnake } from "../lib/case";
   import { fmtPct } from "../lib/format";
-  import { clone, derivedStats, fieldSpec, getPath, todayIso, validateScenario } from "../lib/scenario";
+  import { clone, derivedStats, fieldSpec, getPath, scenarioDiff, todayIso, validateScenario } from "../lib/scenario";
   import { sim } from "../lib/stores/sim.svelte";
   import { ui } from "../lib/stores/ui.svelte";
   import ThemeToggle from "./ThemeToggle.svelte";
   import type { Preset, Scenario } from "../lib/types";
 
   const meta = $derived(sim.meta!);
-  let form = $state<Scenario>(initial());
+  let form = $state<Scenario>(initial()); // scenario A (the only one unless comparing)
+  // Compare mode: a second scenario B. Run settings are shared, so B's are taken from A.
+  // Pre-filled when the current run compares two scenarios (a branch's B equals A, so not then).
+  let formB = $state<Scenario | null>(sim.b?.scenario && sim.b.branchedAt === null ? clone(sim.b.scenario) : null);
+  let editing = $state<"a" | "b">("a");
+  /** The scenario the form is showing. */
+  const cur = $derived(editing === "b" && formB ? formB : form);
   let presets = $state<Record<string, Preset>>({});
   let presetKey = $state("");
-  let serverErrors = $state<Record<string, string>>({});
+  let serverErrorsA = $state<Record<string, string>>({});
+  let serverErrorsB = $state<Record<string, string>>({});
+  const serverErrors = $derived(editing === "b" ? serverErrorsB : serverErrorsA);
   let saved = $state<{ name: string; slug: string; updatedAt: string }[]>([]);
   let loadSlug = $state("");
   let busy = $state(false);
@@ -26,11 +34,38 @@
     return base;
   }
 
-  const errors = $derived({ ...validateScenario(form, meta.scenarioSchema), ...serverErrors });
-  const valid = $derived(Object.keys(validateScenario(form, meta.scenarioSchema)).length === 0);
-  const stats = $derived(derivedStats(form.pathogen, meta.nationalPopulationByAge));
+  const errors = $derived({ ...validateScenario(cur, meta.scenarioSchema), ...serverErrors });
+  const errorsA = $derived(Object.keys(validateScenario(form, meta.scenarioSchema)).length);
+  const errorsB = $derived(formB ? Object.keys(validateScenario(formB, meta.scenarioSchema)).length : 0);
+  const valid = $derived(errorsA === 0 && errorsB === 0);
+  const stats = $derived(derivedStats(cur.pathogen, meta.nationalPopulationByAge));
+  const diff = $derived(formB ? scenarioDiff(form, formB) : []);
+
+  function setCompare(on: boolean) {
+    if (on) {
+      const b = clone(form);
+      b.name = `${form.name} (B)`;
+      formB = b;
+      editing = "b";
+    } else {
+      formB = null;
+      editing = "a";
+      serverErrorsB = {};
+    }
+  }
+
+  function humanPath(path: string): string {
+    const words = (s: string) => s.replace(/([A-Z])/g, " $1").toLowerCase();
+    const [section, ...rest] = path.split(".");
+    return `${words(section)} › ${rest.map(words).join(" › ")}`;
+  }
+  function fmtVal(v: unknown): string {
+    if (v === null || v === undefined) return "none";
+    if (Array.isArray(v)) return v.join(", ");
+    return String(v);
+  }
   const countyOptions = $derived(meta.counties.map((c) => ({ fips: c.fips, label: `${c.name}, ${c.stateAbbr} — ${c.fips}` })));
-  const seedCountyLabel = $derived(countyOptions.find((c) => c.fips === form.population.seedCountyFips)?.label ?? "");
+  const seedCountyLabel = $derived(countyOptions.find((c) => c.fips === cur.population.seedCountyFips)?.label ?? "");
 
   onMount(async () => {
     try {
@@ -52,10 +87,10 @@
 
   function setPath(path: string, value: unknown) {
     const parts = path.split(".");
-    let o = form as unknown as Record<string, unknown>;
+    let o = cur as unknown as Record<string, unknown>;
     for (const p of parts.slice(0, -1)) o = o[p] as Record<string, unknown>;
     o[parts[parts.length - 1]] = value;
-    delete serverErrors[path];
+    delete (editing === "b" ? serverErrorsB : serverErrorsA)[path];
   }
 
   function parseNum(raw: string): number | null {
@@ -79,23 +114,35 @@
 
   function applyPreset(key: string) {
     presetKey = key;
-    if (presets[key]) form.pathogen = clone(presets[key].pathogen);
+    if (presets[key]) cur.pathogen = clone(presets[key].pathogen);
   }
 
   async function start() {
     busy = true;
-    serverErrors = {};
+    serverErrorsA = {};
+    serverErrorsB = {};
     try {
-      const res = await api.post<{ resolvedSeed: number; seedCounty: { name: string; state: string } }>("/api/sim", { scenario: form });
-      ui.banner = `Started "${form.name}" with seed ${res.resolvedSeed}. The outbreak begins in ${res.seedCounty.name}, ${res.seedCounty.state}. Paused at day 0 — press Play or Step.`;
+      const body = formB ? { scenario: form, scenarioB: formB } : { scenario: form };
+      const res = await api.post<{ resolvedSeed: number; seedCounty: { name: string; state: string } }>("/api/sim", body);
+      const where = `The outbreak begins in ${res.seedCounty.name}, ${res.seedCounty.state}. Paused at day 0 — press Play or Step.`;
+      ui.banner = formB
+        ? `Started a comparison: A "${form.name}" vs B "${formB.name}", both with seed ${res.resolvedSeed}. ${where}`
+        : `Started "${form.name}" with seed ${res.resolvedSeed}. ${where}`;
+      ui.interventionRun = "a";
       ui.view = "main";
       ui.tab = "charts";
       sim.select("national");
     } catch (e) {
       if (e instanceof ApiError) {
-        const fields: Record<string, string> = {};
-        for (const [k, v] of Object.entries(e.fields)) fields[k.replace(/^scenario\./, "")] = v;
-        serverErrors = fields;
+        const a: Record<string, string> = {};
+        const b: Record<string, string> = {};
+        for (const [k, v] of Object.entries(e.fields)) {
+          if (k.startsWith("scenarioB.")) b[k.slice("scenarioB.".length)] = v;
+          else a[k.replace(/^scenario\./, "")] = v;
+        }
+        serverErrorsA = a;
+        serverErrorsB = b;
+        if (Object.keys(b).length && !Object.keys(a).length) editing = "b";
         sim.toast(e.message, "error");
       } else sim.toast(String(e), "error");
     } finally {
@@ -105,7 +152,7 @@
 
   async function saveServer() {
     try {
-      const r = await api.put<{ slug: string }>(`/api/scenarios/${encodeURIComponent(form.name)}`, form);
+      const r = await api.put<{ slug: string }>(`/api/scenarios/${encodeURIComponent(cur.name)}`, cur);
       sim.toast(`Saved as "${r.slug}" on the server.`);
       refreshSaved();
     } catch (e) {
@@ -114,10 +161,10 @@
   }
 
   function download() {
-    const blob = new Blob([JSON.stringify(toSnake(form), null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(toSnake(cur), null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `${form.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "scenario"}.json`;
+    a.download = `${cur.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase() || "scenario"}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   }
@@ -129,16 +176,22 @@
     for (const k of ["pathogen", "population", "response", "mobility", "healthSystem", "countermeasures", "run"] as const) {
       (merged as unknown as Record<string, unknown>)[k] = { ...(base as unknown as Record<string, object>)[k], ...((sc as unknown as Record<string, object>)[k] ?? {}) };
     }
-    form = merged;
+    if (editing === "b" && formB) {
+      merged.run = clone(form.run); // run settings stay shared with A
+      formB = merged;
+      serverErrorsB = {};
+    } else {
+      form = merged;
+      serverErrorsA = {};
+    }
     presetKey = "";
-    serverErrors = {};
   }
 
   async function loadServer() {
     if (!loadSlug) return;
     try {
       adopt(await api.get<Scenario>(`/api/scenarios/${encodeURIComponent(loadSlug)}`));
-      sim.toast(`Loaded "${form.name}".`);
+      sim.toast(`Loaded "${cur.name}"${formB ? ` into scenario ${editing.toUpperCase()}` : ""}.`);
     } catch (e) {
       sim.toast(e instanceof ApiError ? e.message : String(e), "error");
     }
@@ -175,7 +228,7 @@
 </script>
 
 {#snippet num(path: string, label: string, help = "", nullLabel = "")}
-  {@const v = getPath(form, path) as number | null}
+  {@const v = getPath(cur, path) as number | null}
   <div class="field" class:invalid={errors[path]}>
     <label for={path}>{label}</label>
     <div class="input">
@@ -193,7 +246,7 @@
 {/snippet}
 
 {#snippet ages(path: string, label: string, help = "")}
-  {@const arr = getPath(form, path) as number[]}
+  {@const arr = getPath(cur, path) as number[]}
   <div class="field ages" class:invalid={Object.keys(errors).some((k) => k.startsWith(path))}>
     <span class="label">{label}</span>
     <div class="agegrid">
@@ -221,7 +274,7 @@
       <button onclick={deleteServer} disabled={!loadSlug}>Delete</button>
       <button onclick={() => fileInput.click()}>Import file…</button>
       <input bind:this={fileInput} type="file" accept="application/json,.json" hidden onchange={importFile} />
-      <button onclick={saveServer} disabled={!form.name.trim()}>Save to server</button>
+      <button onclick={saveServer} disabled={!cur.name.trim()}>Save to server</button>
       <button onclick={download}>Download JSON</button>
       {#if sim.simId}<button onclick={() => (ui.view = "main")}>Back to current run</button>{/if}
       <ThemeToggle />
@@ -230,16 +283,26 @@
 
   <div class="cols">
     <div class="main-col">
+      <div class="compare-bar">
+        <label><input type="checkbox" checked={!!formB} onchange={(e) => setCompare((e.target as HTMLInputElement).checked)} /> Compare two scenarios (A vs B), stepped together</label>
+        {#if formB}
+          <div class="seg" role="tablist" aria-label="Scenario being edited">
+            <button role="tab" aria-selected={editing === "a"} class="tab-a" class:on={editing === "a"} onclick={() => (editing = "a")}>A · {form.name || "Scenario A"}{#if errorsA}<span class="bad"> ({errorsA})</span>{/if}</button>
+            <button role="tab" aria-selected={editing === "b"} class="tab-b" class:on={editing === "b"} onclick={() => (editing = "b")}>B · {formB.name || "Scenario B"}{#if errorsB}<span class="bad"> ({errorsB})</span>{/if}</button>
+          </div>
+          <p class="help">B starts as a copy of A; change what you want to compare. Both runs use A's run settings and the same random seed, so differences come from the scenarios, not chance.</p>
+        {/if}
+      </div>
       <section>
-        <h2>Scenario</h2>
+        <h2>Scenario{formB ? ` ${editing.toUpperCase()}` : ""}</h2>
         <div class="field" class:invalid={errors.name}>
           <label for="name">Name</label>
-          <div class="input"><input id="name" type="text" bind:value={form.name} /></div>
+          <div class="input"><input id="name" type="text" bind:value={cur.name} /></div>
           {#if errors.name}<div class="err">{errors.name}</div>{/if}
         </div>
         <div class="field">
           <label for="notes">Notes</label>
-          <div class="input"><textarea id="notes" rows="2" bind:value={form.notes}></textarea></div>
+          <div class="input"><textarea id="notes" rows="2" bind:value={cur.notes}></textarea></div>
         </div>
       </section>
 
@@ -277,14 +340,14 @@
         <div class="field">
           <label for="seedmode">Seed county</label>
           <div class="input">
-            <select id="seedmode" value={form.population.seedCountyMode} onchange={(e) => setPath("population.seedCountyMode", (e.target as HTMLSelectElement).value)}>
+            <select id="seedmode" value={cur.population.seedCountyMode} onchange={(e) => setPath("population.seedCountyMode", (e.target as HTMLSelectElement).value)}>
               <option value="random_population_weighted">Random (population-weighted)</option>
               <option value="random_uniform">Random (uniform)</option>
               <option value="fips">Choose a county</option>
             </select>
           </div>
         </div>
-        {#if form.population.seedCountyMode === "fips"}
+        {#if cur.population.seedCountyMode === "fips"}
           <div class="field" class:invalid={errors["population.seedCountyFips"]}>
             <label for="county">County</label>
             <div class="input">
@@ -340,6 +403,12 @@
         {@render num("countermeasures.treatmentEfficacy", "Treatment efficacy", "Reduction in hospital fatality for treated patients")}
       </section>
 
+      {#if editing === "b" && formB}
+      <section>
+        <h2>Run settings</h2>
+        <p class="help">Shared with scenario A (seed, start date, length, deterministic). Edit them on the A tab.</p>
+      </section>
+      {:else}
       <section>
         <h2>Run settings</h2>
         <div class="field" class:invalid={errors["run.seed"]}>
@@ -364,11 +433,24 @@
           <div class="input"><input id="det" type="checkbox" bind:checked={form.run.deterministic} /></div>
         </div>
       </section>
+      {/if}
     </div>
 
     <aside class="side">
       <div class="sticky">
-        <h2>Derived (illustrative)</h2>
+        {#if formB}
+          <h2>B differs from A</h2>
+          {#if diff.length === 0}
+            <p class="small">Nothing yet: B is identical to A. Change some settings on the B tab.</p>
+          {:else}
+            <ul class="diff">
+              {#each diff as d (d.path)}
+                <li><span class="dp">{humanPath(d.path)}</span> <span class="dv">{fmtVal(d.a)} → {fmtVal(d.b)}</span></li>
+              {/each}
+            </ul>
+          {/if}
+        {/if}
+        <h2>Derived{formB ? ` for ${editing.toUpperCase()}` : ""} (illustrative)</h2>
         <table class="stats">
           <thead><tr><th>Age</th><th>IHR</th><th>IFR</th></tr></thead>
           <tbody>
@@ -380,14 +462,72 @@
         </table>
         <p class="small">Generation time ≈ {stats.generationTimeDays.toFixed(1)} days (incubation + infectious period). IFR = (1 − asymptomatic) × hospitalization × hospital fatality, weighted by US population.</p>
         <p class="note">Toy model with illustrative parameters; not a forecast.</p>
-        <button class="primary big" onclick={start} disabled={!valid || busy}>{busy ? "Starting…" : "Start"}</button>
-        {#if !valid}<p class="err">Fix the highlighted fields to start ({Object.keys(errors).length}).</p>{/if}
+        <button class="primary big" onclick={start} disabled={!valid || busy}>{busy ? "Starting…" : formB ? "Start comparison" : "Start"}</button>
+        {#if !valid}<p class="err">Fix the highlighted fields to start{formB ? ` (A: ${errorsA}, B: ${errorsB})` : ` (${errorsA})`}.</p>{/if}
       </div>
     </aside>
   </div>
 </div>
 
 <style>
+  .compare-bar {
+    margin: 0.6rem 0 0.2rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--panel);
+    font-size: 0.85rem;
+  }
+  .compare-bar .seg {
+    display: flex;
+    margin-top: 0.45rem;
+  }
+  .compare-bar .seg button {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-radius: 0;
+    border-width: 1.5px;
+  }
+  .compare-bar .seg button:first-child {
+    border-radius: 4px 0 0 4px;
+  }
+  .compare-bar .seg button:last-child {
+    border-radius: 0 4px 4px 0;
+    margin-left: -1px;
+  }
+  .compare-bar .tab-a.on {
+    border-color: var(--run-a);
+    box-shadow: inset 0 -3px 0 var(--run-a);
+    font-weight: 600;
+  }
+  .compare-bar .tab-b.on {
+    border-color: var(--run-b);
+    box-shadow: inset 0 -3px 0 var(--run-b);
+    font-weight: 600;
+  }
+  .compare-bar .bad {
+    color: var(--danger);
+  }
+  .compare-bar .help {
+    margin: 0.4rem 0 0;
+  }
+  .diff {
+    margin: 0 0 0.8rem;
+    padding-left: 1rem;
+    font-size: 0.78rem;
+  }
+  .diff li {
+    margin-bottom: 0.2rem;
+  }
+  .dp {
+    color: var(--muted);
+  }
+  .dv {
+    font-variant-numeric: tabular-nums;
+  }
   .setup {
     max-width: 1200px;
     margin: 0 auto;

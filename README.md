@@ -50,7 +50,7 @@ Open http://localhost:5173.
 
 ```sh
 make test         # backend pytest (engine, API, WebSocket) + frontend vitest + svelte-check
-make e2e          # Playwright smoke test against the production build
+make e2e          # Playwright tests (single run and compare mode) against the production build
 make bench        # engine step-time benchmark on the full bundle
 make lint         # ruff
 ```
@@ -138,6 +138,16 @@ make data         # tools/data/fetch.py (downloads into data/raw/) + build_bundl
    step. Vaccination and treatment unlock on their availability days.
 7. **Export** (top right of the side panel): run JSON (scenario, seed, seed county, intervention
    log, national and state series) and CSVs (national, states, counties).
+8. **Compare two runs** (optional), stepped together on one clock:
+   - *Branch* (top bar) copies the current run at today's date into run B, including its random
+     state, so with no changes B repeats A exactly. Then start different interventions in each
+     (the Interventions tab has an A/B switch and a "both runs" option).
+   - Or tick *Compare two scenarios* on the setup screen, edit scenario B (it starts as a copy of
+     A), and *Start comparison*. B shares A's run settings and seed.
+   - The side panel shows an A-vs-B scoreboard and charts with both runs (A solid, B dashed).
+     The map shows A and B side by side with linked pan/zoom/hover when there is room, otherwise
+     one map with an A / B / Δ switch (Δ: blue where B is better, red where B is worse).
+   - *End compare* keeps either run as a normal single run.
 
 ## Architecture
 
@@ -146,7 +156,7 @@ Browser (Svelte 5 SPA: deck.gl map, uPlot charts)
   ├─ REST       /api/...   create/configure sim, control, interventions, scenarios, export
   └─ WebSocket  /ws/sim    hello, history, coalesced frames + binary county metrics, events
 
-FastAPI (single process, one active simulation)
+FastAPI (single process, one active simulation, or two in compare mode)
   ├─ api/        routes, schemas, uniform errors, WebSocket endpoint
   ├─ runner.py   pacing (worker-thread steps, never overlapping), play/pause/step/speed,
   │              per-client frame coalescing (≤ 30 frames/s, no ticks dropped)
@@ -169,7 +179,8 @@ FastAPI (single process, one active simulation)
   (target ≤ 20 ms). Frames are ~20 KB JSON + 62 KB binary.
 - Memory: county history is 8 float32 fields per county per day (≈ 182 MB at 1,825 days),
   allocated once per run and paged in as days are written; measured peak RSS for a full
-  1,825-day run is ≈ 300 MB (target < 1 GB).
+  1,825-day run is ≈ 300 MB (target < 1 GB). Compare mode keeps two runs, roughly doubling the
+  history memory and the binary frame size.
 - Binary county metrics are metric-major little-endian float32, `5 × 3108` values, in canonical
   county order (`counties.json`).
 

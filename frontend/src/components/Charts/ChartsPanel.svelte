@@ -5,7 +5,9 @@
   import { sim } from "../../lib/stores/sim.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
-  import InfoTip, { type Term } from "../InfoTip.svelte";
+  import CompareCharts from "./CompareCharts.svelte";
+  import InfoTip from "../InfoTip.svelte";
+  import { GLOSSARY as G } from "../../lib/glossary";
 
   // Okabe-Ito colour-blind-safe palette ("black" is the neutral ink, lightened in dark mode).
   const C = $derived({
@@ -19,21 +21,6 @@
     black: theme.current === "dark" ? "#d6dbe2" : "#333333",
   });
 
-  // Glossary shown from the ⓘ icons next to chart titles.
-  const G = {
-    E: { term: "E — Exposed", def: "Infected but still incubating; not yet showing symptoms and (by default) not yet contagious." },
-    Ia: { term: "Ia — Infectious, asymptomatic", def: "Contagious without symptoms. Spreads less than symptomatic cases (half as much by default) and is only caught by testing or contact tracing." },
-    Is: { term: "Is — Infectious, symptomatic", def: "Contagious and showing symptoms. Can be isolated; some go on to need hospital care." },
-    H: { term: "H — Hospitalized", def: "Currently in hospital. No longer mixing in the community; may recover or die." },
-    active: { term: "Active infections", def: "Everyone currently infected: E + Ia + Is + H." },
-    rEff: {
-      term: "R_eff — Effective reproduction number",
-      def: "Average number of people each infected person goes on to infect, given today's immunity, behaviour and interventions. Above 1 the epidemic grows; below 1 it shrinks. Approximate: computed for the nation as a whole, ignoring geography.",
-    },
-    immune: { term: "Immune fraction", def: "Share of the population that is recovered or vaccinated (R + V)." },
-    mult: { term: "Mean contact multiplier", def: "Average contact level relative to normal (1 = normal, 0.6 = 40% fewer contacts), combining voluntary caution and mandates, both eroded by fatigue." },
-    risk: { term: "Perceived risk", def: "How dangerous people think things are, driven by recent local, state and national hospitalizations and deaths. Higher risk makes people cut contacts voluntarily." },
-  } satisfies Record<string, Term>;
 
   let per100k = $state<boolean | null>(null); // null = default for scope
   let smooth = $state(true);
@@ -181,11 +168,13 @@
     <label><input type="checkbox" checked={usePer100k} onchange={(e) => (per100k = (e.target as HTMLInputElement).checked)} /> Per 100k</label>
     <label><input type="checkbox" bind:checked={smooth} /> 7-day smoothing</label>
     <label><input type="checkbox" bind:checked={logDaily} /> Log daily</label>
-    {#if kind !== "county"}<span><label><input type="checkbox" bind:checked={breakdown} /> E/Ia/Is/H breakdown</label><InfoTip terms={[G.E, G.Ia, G.Is, G.H]} label="Definitions for E, Ia, Is, H" /></span>{/if}
+    {#if kind !== "county" && !sim.compare}<span><label><input type="checkbox" bind:checked={breakdown} /> E/Ia/Is/H breakdown</label><InfoTip terms={[G.E, G.Ia, G.Is, G.H]} label="Definitions for E, Ia, Is, H" /></span>{/if}
   </div>
 
   {#if s.day.length === 0}
     <p class="muted">No data yet.</p>
+  {:else if sim.compare}
+    <CompareCharts {kind} {usePer100k} {smooth} {logDaily} {nationalPop} stateFips={scopeInfo.stateFips} />
   {:else}
     <UPlotChart
       title="Active infections"

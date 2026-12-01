@@ -166,35 +166,49 @@ export interface DerivedStats {
   r0: number;
 }
 
-export interface Hello {
-  type: "hello";
+/** Per-run details (run "a" at the top level of hello; run "b" under hello.b). */
+export interface RunInfo {
   simId: string | null;
-  status: Status;
-  day: number;
-  date?: string;
-  speed: number;
+  label?: string;
+  branchedAt?: number | null;
   scenario?: Scenario;
   resolvedSeed?: number;
   seedCounty?: SeedCounty;
   derivedStats?: DerivedStats;
   outbreakOver?: boolean;
-  maxDays?: number;
   interventions?: Intervention[];
+}
+
+export interface Hello extends RunInfo {
+  type: "hello";
+  status: Status;
+  day: number;
+  date?: string;
+  speed: number;
+  maxDays?: number;
+  b?: RunInfo | null; // compare mode
 }
 
 export type Point = Record<string, number | string>;
 
-export interface Frame {
+/** One run's part of a frame. */
+export interface FrameRun {
+  outbreakOver: boolean;
+  nationalPoints: Point[];
+  selectionScope?: Scope;
+  selectionPoints: Point[];
+  states: Record<string, Point>;
+}
+
+export interface Frame extends FrameRun {
   type: "frame";
   day: number;
   status: Status;
   ticksPerSecond: number;
-  outbreakOver: boolean;
-  nationalPoints: Point[];
   selectionScope: Scope;
-  selectionPoints: Point[];
-  states: Record<string, Point>;
   events: Record<string, unknown>[];
+  runs?: number; // 2 in compare mode: the binary message then holds run "a" then run "b"
+  b?: FrameRun;
 }
 
 export interface ApiErrorBody {
