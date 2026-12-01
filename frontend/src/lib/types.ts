@@ -132,6 +132,7 @@ export interface Scenario {
 
 export interface Preset {
   label: string;
+  note?: string; // one-line tip on what the preset shows / how to use it
   pathogen: Pathogen;
 }
 

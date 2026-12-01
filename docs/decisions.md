@@ -191,3 +191,19 @@ Choices made where SPEC.md was silent, ambiguous, or (after discussion with the 
   browser download is needed on the development Mac; `PW_CHANNEL=chromium` uses Playwright's
   bundled Chromium after `npx playwright install chromium`.
 - `make test` runs pytest, vitest and svelte-check; `make e2e` builds the SPA and runs Playwright.
+
+## Additional pathogen presets (post-v1)
+
+- Six presets were added beyond Appendix B: measles-, smallpox-, SARS-2003-, pneumonic-plague-,
+  1918-flu- and Omicron-like. Each one shows something the original three can't: herd-immunity
+  thresholds, containment by isolation when there is no presymptomatic spread, the effect of
+  treatment, an unusual age pattern, and repeat waves from waning immunity. Values are rough,
+  literature-informed illustrations, labelled "illustrative" like the originals.
+- Deaths occur only in H, so for very deadly diseases (smallpox, plague) the hospitalization
+  rate is set high and stands in for "severe illness"; hospital overflow therefore dominates
+  those runs.
+- Presets set only pathogen parameters. A preset may carry an optional one-line `note` (shown
+  under the preset selector) suggesting related settings, e.g. an initial immune fraction for
+  measles.
+- Diseases that are not person-to-person (vector-, water-, food-borne, sexual networks) or whose
+  key feature is infant severity (pertussis, RSV; the youngest age band is 0–17) were left out.

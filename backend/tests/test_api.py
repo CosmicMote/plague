@@ -60,7 +60,19 @@ def test_meta_and_presets(client, bundle):
     assert m["defaults"]["pathogen"]["r0"] == 2.5
     assert m["limits"]["speeds"] == [0.5, 1, 2, 5, 10, 20, 50]
     p = client.get("/api/presets").json()
-    assert {"covid_like", "flu_like", "severe_respiratory", "custom"} <= set(p["presets"])
+    assert {
+        "covid_like",
+        "flu_like",
+        "severe_respiratory",
+        "measles_like",
+        "smallpox_like",
+        "sars_like",
+        "pneumonic_plague_like",
+        "flu_1918_like",
+        "omicron_like",
+        "custom",
+    } <= set(p["presets"])
+    assert list(p["presets"])[-1] == "custom"
 
 
 def test_geojson_etag(client):

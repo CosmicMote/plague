@@ -254,6 +254,7 @@
             </select>
             <button onclick={() => presetKey && applyPreset(presetKey)} disabled={!presetKey}>Reset to preset</button>
           </div>
+          {#if presets[presetKey]?.note}<div class="help">{presets[presetKey].note}</div>{/if}
         </div>
         {@render num("pathogen.r0", "R0", "Basic reproduction number in a fully susceptible, unrestricted population")}
         {@render num("pathogen.incubationDays", "Incubation (days)", "Mean time in E")}
