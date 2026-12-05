@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { api, ApiError } from "./lib/api";
+  import { api, ApiError, appUrl } from "./lib/api";
   import { sim } from "./lib/stores/sim.svelte";
   import { ui } from "./lib/stores/ui.svelte";
   import ChartsPanel from "./components/Charts/ChartsPanel.svelte";
@@ -31,7 +31,7 @@
   });
 
   async function exportRun(format: string, scope: string, run: "a" | "b" = "a") {
-    window.location.href = `/api/sim/export?format=${format}&scope=${scope}${run === "b" ? "&run=b" : ""}`;
+    window.location.href = appUrl(`/api/sim/export?format=${format}&scope=${scope}${run === "b" ? "&run=b" : ""}`);
   }
 
   const activeCount = $derived(sim.runs.reduce((n, r) => n + r.interventions.filter((x) => x.endedTick === null).length, 0));

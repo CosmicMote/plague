@@ -15,10 +15,24 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * The URL prefix the app is served under: "" at the root, or e.g. "/plague" behind a reverse
+ * proxy. Taken from the <base href> the server injects into index.html (PLAGUE_BASE_PATH); with
+ * no <base> (the Vite dev server) the page is at "/" and this is "".
+ */
+export function basePath(): string {
+  return new URL(document.baseURI).pathname.replace(/\/+$/, "");
+}
+
+/** An absolute app path such as "/api/meta", placed under the base path. */
+export function appUrl(path: string): string {
+  return `${basePath()}${path}`;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(path, {
+    res = await fetch(appUrl(path), {
       method,
       headers: body === undefined ? {} : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(toSnake(body)),
@@ -72,7 +86,7 @@ export class SimSocket {
     this.stopped = false;
     const proto = location.protocol === "https:" ? "wss" : "ws";
     this.handlers.onStatus("connecting");
-    const ws = new WebSocket(`${proto}://${location.host}/ws/sim`);
+    const ws = new WebSocket(`${proto}://${location.host}${appUrl("/ws/sim")}`);
     ws.binaryType = "arraybuffer";
     this.ws = ws;
     ws.onopen = () => {

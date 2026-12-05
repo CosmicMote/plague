@@ -68,6 +68,7 @@ The smoke test uses your installed Google Chrome. On a machine without Chrome ru
 | `PLAGUE_LOG_LEVEL` | `info` | Log level (lifecycle events only at info) |
 | `PLAGUE_BUNDLE_DIR` | `data/bundle` | Processed data bundle |
 | `PLAGUE_FRONTEND_DIST` | `frontend/dist` | Built SPA |
+| `PLAGUE_BASE_PATH` | *(empty)* | URL prefix when served behind a reverse proxy, e.g. `/plague` (see below) |
 
 **Security:** there is no authentication. The default bind is loopback. Exposing the app beyond a
 trusted LAN is unsupported. All inputs are validated, scenario names are reduced to slugs, and
@@ -89,6 +90,24 @@ the bundle and the built SPA), runs as a non-root user, stores saved scenarios i
 volume, and has a health check on `/api/health`. Inside the container the app binds `0.0.0.0`;
 the compose file publishes it on the host's loopback only. Change the mapping to `"8000:8000"`
 to reach it from your LAN.
+
+### Behind a reverse proxy under a URL prefix
+
+Set `PLAGUE_BASE_PATH` (e.g. `/plague`) and have the proxy pass the prefix through **unchanged**
+(nginx: `proxy_pass http://127.0.0.1:8000;` with no trailing slash). No rebuild is needed: the
+SPA is built with relative URLs and the server writes the matching `<base href>` into
+`index.html`. Requests without the prefix still work, so the container health check is unaffected.
+The proxy must allow the WebSocket upgrade on `<prefix>/ws/sim`:
+
+```nginx
+location /plague/ {
+    proxy_pass http://127.0.0.1:8000;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header Host $host;
+}
+```
 
 ### systemd
 

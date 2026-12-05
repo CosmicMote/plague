@@ -3,6 +3,7 @@
   import { GeoJsonLayer, TextLayer } from "@deck.gl/layers";
   import { onDestroy, onMount, type Snippet } from "svelte";
   import { autoMax, colorFor, deltaColorFor, DIVERGING, higherIsBetter, MAP_PALETTE, rampForMetric } from "../lib/colors";
+  import { appUrl } from "../lib/api";
   import { deltaWorse } from "../lib/compare";
   import { snakeToCamel } from "../lib/case";
   import { fmtInt, fmtNum, fmtPct } from "../lib/format";
@@ -267,8 +268,8 @@
   onMount(async () => {
     try {
       const [c, s] = await Promise.all([
-        fetch("/api/geo/counties.geojson").then((r) => r.json()),
-        fetch("/api/geo/states.geojson").then((r) => r.json()),
+        fetch(appUrl("/api/geo/counties.geojson")).then((r) => r.json()),
+        fetch(appUrl("/api/geo/states.geojson")).then((r) => r.json()),
       ]);
       counties = c;
       statesFc = s;
