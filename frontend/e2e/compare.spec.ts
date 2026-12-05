@@ -43,6 +43,15 @@ test("branch a run, change one side, compare, and end the comparison", async ({ 
   await expect(infections).toBeVisible();
   await expect(infections.locator("td").last()).toHaveClass(/better/); // distancing helped B
 
+  // Age filter: the scoreboard and charts narrow to one age group.
+  const allAges = await infections.locator("td").first().innerText();
+  await page.getByRole("combobox", { name: /^Ages/ }).selectOption({ label: "80+" });
+  await expect(page.getByText("Ages 80+ only")).toBeVisible();
+  await expect(page.locator("figcaption", { hasText: "Active infections (people) · ages 80+" })).toBeVisible();
+  await expect(infections.locator("td").first()).not.toHaveText(allAges);
+  await page.getByRole("combobox", { name: /^Ages/ }).selectOption({ label: "All" });
+  await expect(page.getByText("Ages 80+ only")).toHaveCount(0);
+
   // Map: at this window width the map area shows one map with an A / B / Δ switch.
   await page.getByRole("radio", { name: "Δ" }).click();
   await expect(page.locator(".legend")).toContainText("B better");

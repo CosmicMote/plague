@@ -2,10 +2,11 @@
 
 Memory estimate (docs/decisions.md #2): county history is ``days × 8 × C`` float32 =
 1,826 × 8 × 3,108 × 4 B ≈ 182 MB at max_days = 1825; national + 49 state series of 17–18 float64
-fields add < 15 MB. Buffers are allocated once for the run's full length with ``np.zeros``, whose
-pages are mapped lazily, so resident memory grows only as days are written (growing by copying
-instead fragments the heap and roughly multiplies peak RSS). They still grow if a caller steps
-past the planned length.
+fields add < 15 MB; the per-age national (float64) and state (float32) buffers, 9 fields × 5 age
+groups, add about 16 MB more. Buffers are allocated once for the run's full length with
+``np.zeros``, whose pages are mapped lazily, so resident memory grows only as days are written
+(growing by copying instead fragments the heap and roughly multiplies peak RSS). They still grow
+if a caller steps past the planned length.
 """
 
 from __future__ import annotations

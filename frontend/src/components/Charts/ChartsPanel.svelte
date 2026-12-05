@@ -1,7 +1,10 @@
 <script lang="ts">
   import type uPlot from "uplot";
   import { snakeToCamel } from "../../lib/case";
-  import { normalizeSeries, scopeKind, smooth7 } from "../../lib/series";
+  import { normalizeSeries, scopeKind, smooth7, type AgeField } from "../../lib/series";
+  import { ageChart, type ChartSpec } from "../../lib/ageCharts";
+  import { AGE_COLORS, CHART_SURFACE } from "../../lib/colors";
+  import AgeSummary from "./AgeSummary.svelte";
   import { sim } from "../../lib/stores/sim.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
@@ -24,8 +27,22 @@
 
   let per100k = $state<boolean | null>(null); // null = default for scope
   let smooth = $state(true);
-  let breakdown = $state(false);
+  type Breakdown = "none" | "compartment" | "age";
+  const BREAKDOWNS: [Breakdown, string][] = [
+    ["none", "None"],
+    ["compartment", "Compartment"],
+    ["age", "Age"],
+  ];
+  let breakdown = $state<Breakdown>("none");
   let logDaily = $state(true);
+  type DailyField = "newInfections" | "newHospitalizations" | "newDeaths";
+  const DAILY_FIELDS: [DailyField, string][] = [
+    ["newInfections", "Infections"],
+    ["newHospitalizations", "Hospitalizations"],
+    ["newDeaths", "Deaths"],
+  ];
+  let ageDaily = $state<DailyField>("newInfections");
+  let compareAge = $state<number | null>(null); // compare mode: show one age group (null = all)
 
   const meta = $derived(sim.meta);
   const kind = $derived(scopeKind(sim.selectionScope));
@@ -53,6 +70,22 @@
     return normalizeSeries(sim.selectionColumns, kind, nationalPop);
   });
 
+  // Breakdowns need national/state data; counties and compare mode always show totals.
+  const mode = $derived<Breakdown>(kind === "county" || sim.compare || (breakdown === "age" && !s.byAge) ? "none" : breakdown);
+  const ageLabels = $derived((meta?.ageGroups ?? []).map((l) => l.replace("-", "–")));
+  const ageStyle = $derived({ labels: ageLabels, colors: AGE_COLORS[theme.current], surface: CHART_SURFACE[theme.current] });
+  // Absolute counts stack (the top edge is the familiar total); per-100k rates are lines, each
+  // relative to its own age group, so groups can be compared directly.
+  const stack = $derived(!usePer100k);
+  const ageUnit = $derived(usePer100k ? "per 100k in each group" : "people, stacked");
+
+  /** One metric for every age group in the chart's unit; `tx` runs on raw counts first. */
+  function perAge(field: AgeField, tx?: (a: number[]) => number[]): (number | null)[][] {
+    const g = s.byAge;
+    if (!g) return [];
+    return g.values[field].map((arr, a) => scaleArr(tx ? tx(arr) : arr, usePer100k ? 1e5 / (g.pop[a] || 1) : 1));
+  }
+
   const markers = $derived.by<Marker[]>(() => {
     const out: Marker[] = [];
     const relevant = (scope: string) => scope === "national" || (scopeInfo.stateFips !== null && scope === `state:${scopeInfo.stateFips}`) || kind === "national";
@@ -76,8 +109,9 @@
     return logDaily ? a.map((v) => (v !== null && v > 0 ? v : null)) : a;
   }
 
-  const activeChart = $derived.by(() => {
-    if (breakdown && s.E && s.Ia && s.Is) {
+  const activeChart = $derived.by<ChartSpec>(() => {
+    if (mode === "age") return ageChart(s.day, perAge("activeInfections"), { ...ageStyle, stack });
+    if (mode === "compartment" && s.E && s.Ia && s.Is) {
       return {
         data: [s.day, scaleArr(s.E, f), scaleArr(s.Ia, f), scaleArr(s.Is, f), scaleArr(s.H, f)] as uPlot.AlignedData,
         series: [{}, { label: "E", stroke: C.yellow, width: 1.5 }, { label: "Ia", stroke: C.sky, width: 1.5 }, { label: "Is", stroke: C.red, width: 1.5 }, { label: "H", stroke: C.purple, width: 1.5 }],
@@ -89,8 +123,13 @@
     };
   });
 
-  const dailyChart = $derived.by(() => {
-    const sm = (a: number[]) => (smooth ? smooth7(a) : a);
+  const sm = (a: number[]) => (smooth ? smooth7(a) : a);
+
+  const dailyChart = $derived.by<ChartSpec>(() => {
+    if (mode === "age") {
+      // Stacking on a log axis would distort every band but the bottom one, so log means lines.
+      return ageChart(s.day, perAge(ageDaily, sm).map(posOrNull), { ...ageStyle, stack: stack && !logDaily });
+    }
     return {
       data: [s.day, posOrNull(scaleArr(sm(s.newInf), f)), posOrNull(scaleArr(sm(s.newHosp), f)), posOrNull(scaleArr(sm(s.newDeaths), f))] as uPlot.AlignedData,
       series: [
@@ -102,7 +141,17 @@
     };
   });
 
-  const hospChart = $derived.by(() => {
+  const hospChart = $derived.by<ChartSpec>(() => {
+    if (mode === "age") {
+      const c = ageChart(s.day, perAge("hospitalized"), { ...ageStyle, stack });
+      // Capacity is for the whole population, so it only makes sense against the stacked total.
+      if (!stack || !s.hospCap) return c;
+      return {
+        data: [...c.data, scaleArr(s.hospCap, f)] as uPlot.AlignedData,
+        series: [...c.series, { label: "Capacity", stroke: C.black, width: 1, dash: [5, 4] }],
+        bands: c.bands,
+      };
+    }
     if (s.hospCap) {
       return {
         data: [s.day, scaleArr(s.H, f), scaleArr(s.hospCap, f)] as uPlot.AlignedData,
@@ -110,6 +159,16 @@
       };
     }
     return { data: [s.day, scaleArr(s.H, f)] as uPlot.AlignedData, series: [{}, { label: "Hospitalized", stroke: C.purple, width: 2 }] };
+  });
+
+  const ageDeathsChart = $derived.by<ChartSpec | null>(() =>
+    mode === "age" ? ageChart(s.day, perAge("cumulativeDeaths"), { ...ageStyle, stack }) : null,
+  );
+  const ageImmuneChart = $derived.by<ChartSpec | null>(() => {
+    const g = s.byAge;
+    if (mode !== "age" || !g) return null;
+    const frac = g.values.immune.map((arr, a) => arr.map((v) => (v === null ? null : v / (g.pop[a] || 1))));
+    return ageChart(s.day, frac, { ...ageStyle, stack: false });
   });
 
   const deathsChart = $derived({
@@ -142,6 +201,23 @@
   }
 </script>
 
+{#snippet wholePopulation()}
+  <!-- No age dimension: shown the same in every breakdown. -->
+  {#if kind === "national"}
+    <UPlotChart title="R_eff (approximate)" info={[G.rEff]} data={reffChart.data} series={reffChart.series} refLine={1} {markers} configKey="r" />
+    <UPlotChart
+      title="Public response: contact multiplier and perceived risk"
+      info={[G.mult, G.risk]}
+      data={behaviorChart.data}
+      series={behaviorChart.series}
+      scales={{ frac: { range: [0, 1] } }}
+      axes={twoAxes("multiplier")}
+      {markers}
+      configKey="b"
+    />
+  {/if}
+{/snippet}
+
 <div class="charts">
   <div class="scope">
     <nav aria-label="Scope">
@@ -168,18 +244,77 @@
     <label><input type="checkbox" checked={usePer100k} onchange={(e) => (per100k = (e.target as HTMLInputElement).checked)} /> Per 100k</label>
     <label><input type="checkbox" bind:checked={smooth} /> 7-day smoothing</label>
     <label><input type="checkbox" bind:checked={logDaily} /> Log daily</label>
-    {#if kind !== "county" && !sim.compare}<span><label><input type="checkbox" bind:checked={breakdown} /> E/Ia/Is/H breakdown</label><InfoTip terms={[G.E, G.Ia, G.Is, G.H]} label="Definitions for E, Ia, Is, H" /></span>{/if}
+    {#if kind !== "county" && !sim.compare}
+      <span class="seg-wrap">
+        <span class="seg-label" id="breakdown-label">Breakdown</span>
+        <span class="seg" role="radiogroup" aria-labelledby="breakdown-label">
+          {#each BREAKDOWNS as [value, label] (value)}
+            <label class:on={breakdown === value}
+              ><input type="radio" name="breakdown" {value} bind:group={breakdown} />{label}</label
+            >
+          {/each}
+        </span>
+        {#if breakdown === "compartment"}<InfoTip terms={[G.E, G.Ia, G.Is, G.H]} label="Definitions for E, Ia, Is, H" />{/if}
+      </span>
+    {/if}
+    {#if sim.compare && kind !== "county"}
+      <label
+        >Ages <select bind:value={compareAge}>
+          <option value={null}>All</option>
+          {#each ageLabels as label, i (i)}<option value={i}>{label}</option>{/each}
+        </select></label
+      >
+    {/if}
   </div>
 
   {#if s.day.length === 0}
     <p class="muted">No data yet.</p>
   {:else if sim.compare}
-    <CompareCharts {kind} {usePer100k} {smooth} {logDaily} {nationalPop} stateFips={scopeInfo.stateFips} />
+    <CompareCharts {kind} {usePer100k} {smooth} {logDaily} {nationalPop} stateFips={scopeInfo.stateFips} age={kind === "county" ? null : compareAge} ageLabel={compareAge === null ? null : (ageLabels[compareAge] ?? null)} />
+  {:else if mode === "age" && s.byAge}
+    <AgeSummary byAge={s.byAge} labels={ageLabels} colors={ageStyle.colors} per100k={usePer100k} />
+    <UPlotChart
+      title={`Active infections by age (${ageUnit})`}
+      info={stack ? [G.active, G.stacked] : [G.active]}
+      data={activeChart.data} series={activeChart.series} bands={activeChart.bands} {markers} configKey={`a-age-${stack}-${kind}`} />
+    {#snippet dailyPicker()}
+      <span class="chips" role="radiogroup" aria-label="Daily metric by age">
+        {#each DAILY_FIELDS as [value, label] (value)}
+          <label class:on={ageDaily === value}><input type="radio" name="age-daily" {value} bind:group={ageDaily} />{label}</label>
+        {/each}
+      </span>
+    {/snippet}
+    <UPlotChart
+      title={`Daily new ${DAILY_FIELDS.find(([v]) => v === ageDaily)?.[1].toLowerCase()} by age (${usePer100k ? ageUnit : stack && !logDaily ? "people, stacked" : "people"}${smooth ? ", 7-day mean" : ""})`}
+      controls={dailyPicker}
+      data={dailyChart.data}
+      series={dailyChart.series}
+      bands={dailyChart.bands}
+      scales={logDaily ? { y: { distr: 3 } } : {}}
+      {markers}
+      configKey={`d-age-${logDaily}-${stack}`}
+    />
+    <UPlotChart
+      title={`Hospitalized by age (${ageUnit})${stack && s.hospCap ? " vs capacity" : ""}`}
+      info={stack ? [G.H, G.stacked] : [G.H]}
+      data={hospChart.data} series={hospChart.series} bands={hospChart.bands} {markers} configKey={`h-age-${stack}-${!!s.hospCap}`} />
+    {#if ageDeathsChart}
+      <UPlotChart
+        title={`Cumulative deaths by age (${ageUnit})`}
+        data={ageDeathsChart.data} series={ageDeathsChart.series} bands={ageDeathsChart.bands} {markers} configKey={`cd-age-${stack}`} />
+    {/if}
+    {#if ageImmuneChart}
+      <UPlotChart
+        title="Immune fraction by age"
+        info={[G.immune]}
+        data={ageImmuneChart.data} series={ageImmuneChart.series} scales={{ y: { range: [0, 1] } }} {markers} configKey="im-age" />
+    {/if}
+    {@render wholePopulation()}
   {:else}
     <UPlotChart
       title="Active infections"
       info={[G.active, G.E, G.Ia, G.Is, G.H]}
-      data={activeChart.data} series={activeChart.series} {markers} configKey={`a-${breakdown}-${usePer100k}-${kind}`} />
+      data={activeChart.data} series={activeChart.series} {markers} configKey={`a-${mode}-${usePer100k}-${kind}`} />
     <UPlotChart
       title={`Daily new infections, hospitalizations, deaths${smooth ? " (7-day mean)" : ""}`}
       data={dailyChart.data}
@@ -199,19 +334,7 @@
       {markers}
       configKey={`c-${usePer100k}`}
     />
-    {#if kind === "national"}
-      <UPlotChart title="R_eff (approximate)" info={[G.rEff]} data={reffChart.data} series={reffChart.series} refLine={1} {markers} configKey="r" />
-      <UPlotChart
-        title="Public response: contact multiplier and perceived risk"
-        info={[G.mult, G.risk]}
-        data={behaviorChart.data}
-        series={behaviorChart.series}
-        scales={{ frac: { range: [0, 1] } }}
-        axes={twoAxes("multiplier")}
-        {markers}
-        configKey="b"
-      />
-    {/if}
+    {@render wholePopulation()}
   {/if}
 </div>
 
@@ -248,6 +371,52 @@
   }
   .state-pick {
     font-size: 0.8rem;
+  }
+  .seg-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+  .seg-label {
+    color: var(--muted);
+  }
+  .seg,
+  .chips {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  .seg label,
+  .chips label {
+    position: relative;
+    font-weight: normal;
+    padding: 0.1rem 0.5rem;
+    cursor: pointer;
+    font-size: 0.78rem;
+  }
+  .seg label + label,
+  .chips label + label {
+    border-left: 1px solid var(--border);
+  }
+  .seg label.on,
+  .chips label.on {
+    background: var(--accent);
+    color: var(--bg);
+  }
+  .seg label:focus-within,
+  .chips label:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+  /* Radios stay in the tab/arrow-key order but are drawn as the segment itself. */
+  .seg input,
+  .chips input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+    margin: 0;
   }
   .muted {
     color: var(--muted);

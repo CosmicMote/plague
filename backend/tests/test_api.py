@@ -216,6 +216,9 @@ def test_series_scopes(client):
     assert nat["day"] == [0, 1, 2, 3, 4] and set(POINT_FIELDS) <= set(nat)
     st = client.get("/api/sim/series?scope=state:06").json()["series"]
     assert "r_eff" not in st and len(st["S"]) == 5 and st["population"][0] > 1e7
+    ages = [st[f"population_age{a}"][0] for a in range(5)]
+    assert sum(ages) == pytest.approx(st["population"][0])
+    assert len(st["new_deaths_age4"]) == 5 and "active_infections_age0" in nat
     co = client.get("/api/sim/series?scope=county:06037").json()["series"]
     assert set(COUNTY_HISTORY_FIELDS) <= set(co) and len(co["day"]) == 5
     assert client.get("/api/sim/series?scope=county:1").status_code == 400
@@ -311,16 +314,30 @@ def test_websocket_handshake_and_frames(client, app, bundle):
         frame = recv_until(ws, "frame")
         assert [p["day"] for p in frame["national_points"]] == [1]
         assert len(frame["states"]) == 49
+        assert "active_infections_age0" in frame["national_points"][0]
+        # Per-age values are not in the every-frame state map (keeps frames small).
+        assert all("active_infections_age0" not in p for p in frame["states"].values())
         assert len(ws.receive()["bytes"]) == len(MAP_METRICS) * c * 4
+
+        st_fips = created["seed_county"]["fips"][:2]
+        ws.send_json({"type": "select", "scope": f"state:{st_fips}"})
+        sel = recv_until(ws, "selection")
+        assert "hospitalized_age3" in sel["series"]
+        step(client, 1)
+        frame = recv_until(ws, "frame")
+        pt = frame["selection_points"][0]
+        by_age = sum(pt[f"active_infections_age{a}"] for a in range(5))
+        assert by_age == pytest.approx(pt["active_infections"])
+        ws.receive()  # binary
 
         fips = created["seed_county"]["fips"]
         ws.send_json({"type": "select", "scope": f"county:{fips}"})
         sel = recv_until(ws, "selection")
-        assert sel["scope"] == f"county:{fips}" and sel["series"]["day"] == [0, 1]
+        assert sel["scope"] == f"county:{fips}" and sel["series"]["day"] == [0, 1, 2]
         step(client, 1)
         frame = recv_until(ws, "frame")
         assert frame["selection_scope"] == f"county:{fips}"
-        assert frame["selection_points"][0]["day"] == 2
+        assert frame["selection_points"][0]["day"] == 3
         assert "active_infections" in frame["selection_points"][0]
         ws.receive()  # binary
 

@@ -6,7 +6,7 @@
   import { alignTo, relChange, scoreboard } from "../../lib/compare";
   import { fmtNum } from "../../lib/format";
   import { GLOSSARY as G } from "../../lib/glossary";
-  import { normalizeSeries, smooth7, type ChartSeries, type ScopeKind } from "../../lib/series";
+  import { ageSlice, normalizeSeries, smooth7, type ChartSeries, type ScopeKind } from "../../lib/series";
   import { sim, type RunState } from "../../lib/stores/sim.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
   import type { Term } from "../InfoTip.svelte";
@@ -19,8 +19,10 @@
     logDaily: boolean;
     nationalPop: number;
     stateFips: string | null;
+    age?: number | null; // show one age group only (index into the age groups); null = all ages
+    ageLabel?: string | null;
   }
-  let { kind, usePer100k, smooth, logDaily, nationalPop, stateFips }: Props = $props();
+  let { kind, usePer100k, smooth, logDaily, nationalPop, stateFips, age = null, ageLabel = null }: Props = $props();
 
   const rc = $derived(RUN_COLORS[theme.current]);
   const grey = $derived(theme.current === "dark" ? "rgba(200,205,212,0.7)" : "rgba(80,80,80,0.7)");
@@ -30,8 +32,12 @@
   const nameB = $derived(`B · ${runB.label || "Run B"}`);
 
   function series(r: RunState): ChartSeries {
-    return normalizeSeries(r.columns(sim.selectionScope), kind, nationalPop);
+    const s = normalizeSeries(r.columns(sim.selectionScope), kind, nationalPop);
+    return age === null ? s : ageSlice(s, age);
   }
+  // With an age filter, per-100k and fractions are within that age group.
+  const ageTag = $derived(age !== null && ageLabel ? ` · ages ${ageLabel}` : "");
+  const allAgesTag = $derived(age !== null ? " · all ages" : "");
   const sA = $derived.by(() => {
     void runA.nationalVersion;
     void runA.selectionVersion;
@@ -72,13 +78,13 @@
     const from = runB.branchedAt ?? -Infinity;
     const B = (arr: (number | null)[]) => alignTo(sA.day, sB.day, arr).map((v, i) => (sA.day[i] < from ? null : v));
     const out: Spec[] = [
-      { key: "active", title: `Active infections (${unit})`, a: scale(sA.active, f), b: B(scale(sB.active, f)), info: [G.active] },
-      { key: "inf", title: `New infections (${unit})${smooth ? ", 7-day mean" : ""}`, a: posOrNull(scale(sm(sA.newInf), f), logDaily), b: B(posOrNull(scale(sm(sB.newInf), f), logDaily)), log: logDaily },
-      { key: "hospNew", title: `New hospitalizations (${unit})${smooth ? ", 7-day mean" : ""}`, a: posOrNull(scale(sm(sA.newHosp), f), logDaily), b: B(posOrNull(scale(sm(sB.newHosp), f), logDaily)), log: logDaily },
-      { key: "deathsNew", title: `New deaths (${unit})${smooth ? ", 7-day mean" : ""}`, a: posOrNull(scale(sm(sA.newDeaths), f), logDaily), b: B(posOrNull(scale(sm(sB.newDeaths), f), logDaily)), log: logDaily },
+      { key: "active", title: `Active infections (${unit})${ageTag}`, a: scale(sA.active, f), b: B(scale(sB.active, f)), info: [G.active] },
+      { key: "inf", title: `New infections (${unit})${smooth ? ", 7-day mean" : ""}${ageTag}`, a: posOrNull(scale(sm(sA.newInf), f), logDaily), b: B(posOrNull(scale(sm(sB.newInf), f), logDaily)), log: logDaily },
+      { key: "hospNew", title: `New hospitalizations (${unit})${smooth ? ", 7-day mean" : ""}${ageTag}`, a: posOrNull(scale(sm(sA.newHosp), f), logDaily), b: B(posOrNull(scale(sm(sB.newHosp), f), logDaily)), log: logDaily },
+      { key: "deathsNew", title: `New deaths (${unit})${smooth ? ", 7-day mean" : ""}${ageTag}`, a: posOrNull(scale(sm(sA.newDeaths), f), logDaily), b: B(posOrNull(scale(sm(sB.newDeaths), f), logDaily)), log: logDaily },
       {
         key: "hosp",
-        title: `Hospitalized (${unit})`,
+        title: `Hospitalized (${unit})${ageTag}`,
         a: scale(sA.H, f),
         b: B(scale(sB.H, f)),
         info: [G.H],
@@ -89,13 +95,13 @@
             ]
           : undefined,
       },
-      { key: "cumD", title: `Cumulative deaths (${unit})`, a: scale(sA.cumDeaths, f), b: B(scale(sB.cumDeaths, f)) },
-      { key: "immune", title: "Immune fraction", a: sA.immune, b: B(sB.immune), frac: true, info: [G.immune] },
+      { key: "cumD", title: `Cumulative deaths (${unit})${ageTag}`, a: scale(sA.cumDeaths, f), b: B(scale(sB.cumDeaths, f)) },
+      { key: "immune", title: `Immune fraction${ageTag}`, a: sA.immune, b: B(sB.immune), frac: true, info: [G.immune] },
     ];
     if (kind === "national") {
       out.push(
-        { key: "reff", title: "R_eff (approximate)", a: sA.rEff ?? [], b: B(sB.rEff ?? []), refLine: 1, info: [G.rEff] },
-        { key: "mult", title: "Mean contact multiplier", a: sA.mult ?? [], b: B(sB.mult ?? []), frac: true, info: [G.mult] },
+        { key: "reff", title: `R_eff (approximate)${allAgesTag}`, a: sA.rEff ?? [], b: B(sB.rEff ?? []), refLine: 1, info: [G.rEff] },
+        { key: "mult", title: `Mean contact multiplier${allAgesTag}`, a: sA.mult ?? [], b: B(sB.mult ?? []), frac: true, info: [G.mult] },
       );
     }
     return out;
@@ -150,6 +156,7 @@
 </script>
 
 <div class="scoreboard" aria-label="Run A vs run B">
+  {#if ageTag}<p class="age-note">Ages {ageLabel} only{#if usePer100k}; per 100k of that age group{/if}</p>{/if}
   <table>
     <thead>
       <tr>
@@ -194,6 +201,10 @@
   .scoreboard {
     margin: 0.2rem 0 0.8rem;
     font-size: 0.8rem;
+  }
+  .age-note {
+    margin: 0 0 0.3rem;
+    color: var(--muted);
   }
   table {
     width: 100%;

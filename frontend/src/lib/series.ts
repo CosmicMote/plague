@@ -4,6 +4,30 @@ import type { Columns } from "./types";
 
 export type ScopeKind = "national" | "state" | "county";
 
+/** Per-age-group fields sent for national and state scopes as `<field>Age<a>` (backend AGE_FIELDS). */
+export const AGE_FIELDS = [
+  "activeInfections",
+  "hospitalized",
+  "newInfections",
+  "newHospitalizations",
+  "newDeaths",
+  "cumulativeDeaths",
+  "immune",
+  "cumulativeInfections",
+  "cumulativeHospitalizations",
+] as const;
+export type AgeField = (typeof AGE_FIELDS)[number];
+
+export function ageKey(field: string, age: number): string {
+  return `${field}Age${age}`;
+}
+
+/** Per-age series for one scope: `values[field][age][dayIndex]`, people (not rates). */
+export interface AgeSeries {
+  pop: number[];
+  values: Record<AgeField, number[][]>;
+}
+
 export interface ChartSeries {
   kind: ScopeKind;
   day: number[];
@@ -22,6 +46,8 @@ export interface ChartSeries {
   rEff: number[] | null;
   mult: number[] | null;
   risk: number[] | null;
+  /** Per-age breakdown (national and state scopes only; null for counties). */
+  byAge: AgeSeries | null;
 }
 
 function col(c: Columns, k: string): number[] {
@@ -32,6 +58,43 @@ export function scopeKind(scope: string): ScopeKind {
   if (scope.startsWith("state:")) return "state";
   if (scope.startsWith("county:")) return "county";
   return "national";
+}
+
+/** Read the per-age columns, or null when the scope has none (counties, older runs). */
+export function readAgeSeries(c: Columns): AgeSeries | null {
+  const pop: number[] = [];
+  for (let a = 0; c[ageKey("population", a)]?.length; a++) pop.push(col(c, ageKey("population", a))[0]);
+  if (!pop.length || !AGE_FIELDS.every((f) => c[ageKey(f, 0)])) return null;
+  const values = {} as Record<AgeField, number[][]>;
+  for (const f of AGE_FIELDS) values[f] = pop.map((_, a) => col(c, ageKey(f, a)));
+  return { pop, values };
+}
+
+/** The series restricted to one age group: the same shape, so every chart works unchanged.
+ * Rates (per 100k, immune fraction) become rates within that age group. Quantities with no
+ * age dimension (hospital capacity, the compartment split) are dropped; R_eff and behaviour
+ * stay whole-population. */
+export function ageSlice(s: ChartSeries, age: number): ChartSeries {
+  const g = s.byAge;
+  if (!g || age < 0 || age >= g.pop.length) return s;
+  const v = g.values;
+  const pop = g.pop[age];
+  return {
+    ...s,
+    population: pop,
+    active: v.activeInfections[age],
+    E: null,
+    Ia: null,
+    Is: null,
+    H: v.hospitalized[age],
+    newInf: v.newInfections[age],
+    newHosp: v.newHospitalizations[age],
+    newDeaths: v.newDeaths[age],
+    hospCap: null,
+    cumDeaths: v.cumulativeDeaths[age],
+    immune: v.immune[age].map((x) => x / (pop || 1)),
+    byAge: null,
+  };
 }
 
 export function normalizeSeries(c: Columns, kind: ScopeKind, nationalPopulation: number): ChartSeries {
@@ -59,6 +122,7 @@ export function normalizeSeries(c: Columns, kind: ScopeKind, nationalPopulation:
       rEff: null,
       mult: null,
       risk: null,
+      byAge: null,
     };
   }
   const R = col(c, "R");
@@ -81,6 +145,7 @@ export function normalizeSeries(c: Columns, kind: ScopeKind, nationalPopulation:
     rEff: kind === "national" ? col(c, "rEff") : null,
     mult: col(c, "meanContactMultiplier"),
     risk: col(c, "perceivedRiskMean"),
+    byAge: readAgeSeries(c),
   };
 }
 

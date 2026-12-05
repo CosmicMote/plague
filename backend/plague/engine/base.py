@@ -41,6 +41,35 @@ POINT_FIELDS = [
 ]
 STATE_POINT_FIELDS = [f for f in POINT_FIELDS if f != "r_eff"]
 
+# Per-age-group quantities kept for the national and state scopes (not counties). On the wire
+# each is one flat field per age group, ``<field>_age<a>`` (see age_key). "immune" is R + V;
+# the cumulative counts include the initial seed infections.
+AGE_FIELDS = [
+    "active_infections",
+    "hospitalized",
+    "new_infections",
+    "new_hospitalizations",
+    "new_deaths",
+    "cumulative_deaths",
+    "immune",
+    "cumulative_infections",
+    "cumulative_hospitalizations",
+]
+
+
+def age_key(field: str, age: int) -> str:
+    return f"{field}_age{age}"
+
+
+def age_point(rows: NDArray[np.floating]) -> dict[str, float]:
+    """Flatten one scope's per-age values, shape ``(len(AGE_FIELDS), A)``, into point fields."""
+    return {
+        age_key(f, a): float(rows[k, a])
+        for k, f in enumerate(AGE_FIELDS)
+        for a in range(rows.shape[1])
+    }
+
+
 # Per-county map metrics sent in each frame (spec 7.11), metric-major layout [metric][county].
 MAP_METRICS = [
     "active_per_100k",
@@ -117,6 +146,10 @@ class StepResult:
     county_metrics: NDArray[np.float32]  # (len(MAP_METRICS), C), metric-major
     events: list[dict[str, Any]] = field(default_factory=list)
     outbreak_over: bool = False
+    # (S, len(AGE_FIELDS), A) per-age values by state, in bundle state order. Kept out of
+    # ``states`` so frames (which carry every state's latest point) stay small; the runner
+    # merges one state's row into selection points when that state is selected.
+    states_by_age: NDArray[np.floating] | None = None
 
 
 class Engine(Protocol):

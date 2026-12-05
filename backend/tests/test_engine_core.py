@@ -143,3 +143,55 @@ def test_null_seed_is_resolved_and_reported():
     eng = SeirMetaEngine()
     info = eng.initialize(sc, single_county_bundle())
     assert 0 <= info.resolved_seed < 2**63
+
+
+def test_age_breakdown_sums_to_totals():
+    """Per-age national/state series add up to the aggregate fields, every day."""
+    from plague.engine.base import AGE_FIELDS, age_key
+
+    rng = np.random.default_rng(5)
+    pop = rng.integers(1000, 200000, size=(6, 5)).astype(float)
+    b = synthetic_bundle(
+        pop, rng.uniform(0.5, 5, (5, 5)), state_of=["01", "01", "01", "02", "02", "02"]
+    )
+    sc = quiet_scenario(deterministic=False, seed=7)
+    sc.pathogen = preset_pathogen("severe_respiratory")
+    sc.population.initial_infected = 50
+    eng = SeirMetaEngine()
+    eng.initialize(sc, b)
+    run(eng, 120)
+
+    def total(s, f):
+        return sum(np.asarray(s[age_key(f, a)]) for a in range(5))
+
+    pairs = {
+        "active_infections": "active_infections",
+        "hospitalized": "H",
+        "new_infections": "new_infections",
+        "new_hospitalizations": "new_hospitalizations",
+        "new_deaths": "new_deaths",
+        "cumulative_deaths": "D",
+    }
+    for s, pop_total in [
+        (eng.national_series(), pop.sum()),
+        (eng.state_series("02"), pop[3:].sum()),
+    ]:
+        assert all(age_key(f, a) in s for f in AGE_FIELDS for a in range(5))
+        for age_f, agg_f in pairs.items():
+            np.testing.assert_allclose(total(s, age_f), s[agg_f], rtol=1e-6, atol=1e-3)
+        np.testing.assert_allclose(
+            total(s, "immune"), np.asarray(s["R"]) + np.asarray(s["V"]), rtol=1e-6, atol=1e-3
+        )
+        np.testing.assert_allclose(total(s, "population")[0], pop_total)
+        cum = total(s, "cumulative_infections")
+        assert cum[-1] == pytest.approx(cum[0] + np.sum(s["new_infections"][1:]), rel=1e-6)
+        assert np.all(np.diff(cum) >= 0)
+    assert eng.national_series()["active_infections"][60] > 0  # the epidemic actually ran
+
+    # Reconnect path: the latest point carries the same per-age values as the series.
+    cur = eng.current_result()
+    nat = eng.national_series()
+    assert cur.national[age_key("new_deaths", 4)] == pytest.approx(
+        nat[age_key("new_deaths", 4)][-1]
+    )
+    assert cur.states_by_age is not None and cur.states_by_age.shape == (2, len(AGE_FIELDS), 5)

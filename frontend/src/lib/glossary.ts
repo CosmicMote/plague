@@ -14,5 +14,17 @@ export const GLOSSARY = {
   },
   immune: { term: "Immune fraction", def: "Share of the population that is recovered or vaccinated (R + V)." },
   mult: { term: "Mean contact multiplier", def: "Average contact level relative to normal (1 = normal, 0.6 = 40% fewer contacts), combining voluntary caution and mandates, both eroded by fatigue." },
+  attackRate: {
+    term: "Infected (% of group)",
+    def: "Infections so far in the age group, including the initial seed cases, as a share of its population. Reinfections count again, so with waning immunity this can pass 100%.",
+  },
+  deathsPerInfection: {
+    term: "Deaths per infection",
+    def: "Deaths so far divided by infections so far in the group: the infection fatality rate the run has actually produced. It runs low while an outbreak is growing, because recent infections have not yet had time to end in death.",
+  },
+  stacked: {
+    term: "Stacked by age",
+    def: "Each band is one age group; the top edge is the all-ages total. The legend shows each group's own value. Turn on Per 100k to compare groups as rates instead.",
+  },
   risk: { term: "Perceived risk", def: "How dangerous people think things are, driven by recent local, state and national hospitalizations and deaths. Higher risk makes people cut contacts voluntarily." },
 } satisfies Record<string, Term>;

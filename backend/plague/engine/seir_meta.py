@@ -16,6 +16,7 @@ from numpy.typing import NDArray
 
 from plague.data.bundle import Bundle
 from plague.engine.base import (
+    AGE_FIELDS,
     COUNTY_HISTORY_FIELDS,
     MAP_METRICS,
     POINT_FIELDS,
@@ -25,6 +26,8 @@ from plague.engine.base import (
     RunInfo,
     Series,
     StepResult,
+    age_key,
+    age_point,
 )
 from plague.engine.behavior import Behavior
 from plague.engine.history import DayBuffer
@@ -106,6 +109,7 @@ class SeirMetaEngine:
         self.state_index = bundle.county_state_index
         self.state_m = bundle.state_membership  # (S, C)
         self.state_pop0 = self.state_m @ self.county_pop0
+        self.state_pop_age0 = self.state_m @ self.pop0  # (S, A)
         self.contact = bundle.contact
         national_pop = self.pop0.sum(axis=0)
         self.params: DerivedParams = derive(scenario, self.contact, national_pop)
@@ -159,6 +163,9 @@ class SeirMetaEngine:
         self.county_hist = DayBuffer(
             (len(COUNTY_HISTORY_FIELDS), self.c), dtype=np.float32, capacity=days
         )
+        k = len(AGE_FIELDS)
+        self.national_age_hist = DayBuffer((k, self.a), capacity=days)
+        self.state_age_hist = DayBuffer((self.n_states, k, self.a), dtype=np.float32, capacity=days)
         self._record()
 
         return RunInfo(
@@ -446,6 +453,28 @@ class SeirMetaEngine:
             national[f] = float(val)
         self.national_hist.append(np.array(nat_vals, dtype=np.float64))
 
+        # Per-age values (AGE_FIELDS order) for the national and state scopes.
+        age_rows = np.stack(
+            [
+                x[E_] + x[IA_] + x[IS_] + x[H_],
+                x[H_],
+                flows["new_e"],
+                flows["to_h"],
+                flows["to_d"],
+                x[D_],
+                x[R_] + x[V_],
+                self.cum_infections,
+                self.cum_hospitalizations,
+            ]
+        )  # (K, C, A)
+        nat_age = age_rows.sum(axis=1)  # (K, A)
+        k = len(AGE_FIELDS)
+        by_county = age_rows.transpose(1, 0, 2).reshape(self.c, k * self.a)
+        state_age = np.asarray(self.state_m @ by_county).reshape(self.n_states, k, self.a)
+        national.update(age_point(nat_age))
+        self.national_age_hist.append(nat_age)
+        self.state_age_hist.append(state_age)
+
         spop = self.state_pop0
         state_rows = np.column_stack(
             [
@@ -497,6 +526,7 @@ class SeirMetaEngine:
             county_metrics=self.county_metrics(),
             events=events,
             outbreak_over=self.outbreak_over,
+            states_by_age=state_age,
         )
 
     def county_metrics(self) -> NDArray[np.float32]:
@@ -528,6 +558,7 @@ class SeirMetaEngine:
         date = (self.start_date + dt.timedelta(days=self._tick)).isoformat()
         national = {"day": self._tick, "date": date}
         national.update({f: float(v) for f, v in zip(POINT_FIELDS, nat, strict=True)})
+        national.update(age_point(self.national_age_hist.data[-1]))
         srows = self.state_hist.data[-1]
         states = {}
         for i, st in enumerate(self.bundle.states):
@@ -540,6 +571,7 @@ class SeirMetaEngine:
             states=states,
             county_metrics=self.county_metrics(),
             outbreak_over=self.outbreak_over,
+            states_by_age=self.state_age_hist.data[-1],
         )
 
     # ------------------------------------------------------------------ series
@@ -555,6 +587,7 @@ class SeirMetaEngine:
         }
         for i, f in enumerate(POINT_FIELDS):
             out[f] = data[:, i]
+        self._add_age_columns(out, self.national_age_hist.data[start:], self.pop0.sum(axis=0))
         return out
 
     def state_series(self, state_fips: str, start: int = 0) -> Series:
@@ -567,7 +600,19 @@ class SeirMetaEngine:
         for i, f in enumerate(STATE_POINT_FIELDS):
             out[f] = data[:, i]
         out["population"] = np.full(len(data), self.state_pop0[idx])
+        age = self.state_age_hist.data[start:, idx].astype(np.float64)
+        self._add_age_columns(out, age, self.state_pop_age0[idx])
         return out
+
+    def _add_age_columns(
+        self, out: Series, data: NDArray[np.float64], pop_by_age: NDArray[np.float64]
+    ) -> None:
+        """Per-age columns from ``data`` (days, K, A), plus constant ``population_age<a>``."""
+        for k, f in enumerate(AGE_FIELDS):
+            for a in range(self.a):
+                out[age_key(f, a)] = data[:, k, a]
+        for a in range(self.a):
+            out[age_key("population", a)] = np.full(len(data), float(pop_by_age[a]))
 
     def county_series(self, county_index: int, start: int = 0) -> CountySeries:
         data = self.county_hist.data[start:, :, county_index].astype(np.float64)

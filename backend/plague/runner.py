@@ -37,6 +37,7 @@ from plague.engine.base import (
     InterventionRecord,
     RunInfo,
     StepResult,
+    age_point,
 )
 from plague.engine.interventions import InterventionError, has_overlapping_testing
 from plague.engine.seir_meta import SeirMetaEngine
@@ -710,7 +711,11 @@ class SimRunner:
         if kind == "national":
             return result.national
         if kind == "state":
-            return result.states[key]
+            point = result.states[key]
+            if result.states_by_age is not None:
+                idx = self.bundle.state_fips_list.index(key)
+                point = {**point, **age_point(result.states_by_age[idx])}
+            return point
         s = sim.engine.county_series(key, start=result.day)
         point = {"day": result.day, "date": result.national["date"]}
         for f in [*COUNTY_HISTORY_FIELDS, "population"]:

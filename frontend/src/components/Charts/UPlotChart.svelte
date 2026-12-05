@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, type Snippet } from "svelte";
   import uPlot from "uplot";
   import InfoTip, { type Term } from "../InfoTip.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
@@ -23,11 +23,13 @@
     series: uPlot.Series[];
     scales?: uPlot.Scales;
     axes?: uPlot.Axis[];
+    bands?: uPlot.Band[]; // fills between series pairs (stacked areas); fixed per configKey
     markers?: Marker[];
     refLine?: number | null;
     height?: number;
     configKey?: string; // change to rebuild the chart (series/scales changed)
     info?: Term[]; // glossary shown from an ⓘ icon next to the title
+    controls?: Snippet; // small controls shown on the title line, right-aligned
   }
 
   let {
@@ -36,11 +38,13 @@
     series,
     scales = {},
     axes,
+    bands,
     markers = [],
     refLine = null,
     height = 170,
     configKey = "",
     info = [],
+    controls,
   }: Props = $props();
 
   let el: HTMLDivElement;
@@ -108,6 +112,8 @@
       width,
       height,
       series,
+      // uPlot mutates band objects, so give it copies.
+      bands: bands?.map((b) => ({ ...b })),
       scales: { x: { time: false }, ...scales },
       // Value axes (index > 0) get compact labels (e.g. "400k") unless the caller
       // supplies its own formatter; uPlot's default "400,000" overflows the gutter.
@@ -156,7 +162,10 @@
 </script>
 
 <figure class="chart">
-  <figcaption>{title}{#if info.length}<InfoTip terms={info} label={`Definitions for ${title}`} />{/if}</figcaption>
+  <figcaption>
+    <span>{title}{#if info.length}<InfoTip terms={info} label={`Definitions for ${title}`} />{/if}</span>
+    {#if controls}{@render controls()}{/if}
+  </figcaption>
   <div class="plot" bind:this={el}></div>
   {#if tip}
     <div class="tip" style:left="{tip.x + 60}px">{tip.text}</div>
@@ -172,6 +181,11 @@
     font-weight: 600;
     font-size: 0.85rem;
     margin-bottom: 0.15rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.5rem;
   }
   .plot {
     width: 100%;

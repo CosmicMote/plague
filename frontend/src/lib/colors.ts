@@ -105,6 +105,21 @@ export function autoMax(values: Float32Array | null): number {
   return pos[Math.min(pos.length - 1, Math.floor(pos.length * 0.99))] || 1;
 }
 
+// ------------------------------------------------------------------ age groups
+
+/** One colour per age group, youngest first. Age is ordered, so this is a single-hue (blue) ramp
+ * with monotone lightness rather than categorical hues: the order reads from the colour. On the
+ * dark theme the ramp runs the other way (oldest = brightest) so the oldest groups, which carry
+ * most of the severe outcomes, keep the most contrast in both themes. Both ramps pass the dataviz
+ * ordinal checks (monotone L, visible steps, lightest step >= 2:1 against the panel). */
+export const AGE_COLORS: Record<"light" | "dark", string[]> = {
+  light: ["#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"],
+  dark: ["#1b64be", "#257de0", "#519ced", "#84b9f3", "#b6d5f8"],
+};
+
+/** Chart background per theme (the --bg token): the gap drawn between stacked age bands. */
+export const CHART_SURFACE: Record<"light" | "dark", string> = { light: "#ffffff", dark: "#15191f" };
+
 // ------------------------------------------------------------------ compare mode
 
 /** Run colours for compare mode (Okabe-Ito; lighter variants on dark backgrounds). */
