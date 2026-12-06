@@ -92,6 +92,9 @@
     const relevant = (scope: string) => scope === "national" || (scopeInfo.stateFips !== null && scope === `state:${scopeInfo.stateFips}`) || kind === "national";
     for (const r of sim.interventions) {
       if (!relevant(r.scope)) continue;
+      // A rule acting in each state would bury the national charts in markers: show a rule's
+      // state interventions only on that state's (or its counties') charts.
+      if (r.ruleId && r.scope !== "national" && r.scope !== `state:${scopeInfo.stateFips}`) continue;
       const label = meta?.interventionCatalog[snakeToCamel(r.type)]?.label ?? r.type;
       const where = r.scope === "national" ? "national" : (meta?.states.find((x) => `state:${x.fips}` === r.scope)?.abbr ?? r.scope);
       out.push({ day: r.startedTick, label: `▶ ${label} (${where}) day ${r.startedTick}`, kind: "start" });

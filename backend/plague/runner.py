@@ -75,6 +75,7 @@ class Sim:
     created_at: str = ""
     label: str = ""
     branched_at: int | None = None  # tick at which run "b" was branched from run "a"
+    rules_sent: int = 0  # engine.rules_version last broadcast to clients
 
 
 @dataclass(eq=False)
@@ -321,6 +322,7 @@ class SimRunner:
             "derived_stats": sim.info.derived_stats,
             "outbreak_over": bool(getattr(sim.engine, "outbreak_over", False)),
             "interventions": [self._record_out(sim, r) for r in sim.engine.interventions],
+            "rules": self._rules_out(sim),
         }
 
     # ------------------------------------------------------------------ control
@@ -419,8 +421,10 @@ class SimRunner:
             )
             events: list[dict] = []
             for (key, s), result in zip(runs, results, strict=True):
+                result.events = [self._enrich(s, e) for e in result.events]
                 self._publish(key, s, result)
                 events.extend({**e, "run": key} for e in result.events)
+                events.extend(self._rules_changed(key, s))
             if sim.engine.tick >= max_days:
                 sim.status = "ended"
                 events.append({"type": "max_days_reached", "day": sim.engine.tick})
@@ -483,8 +487,11 @@ class SimRunner:
                 raise self._map(e) from e
             rec = self._find(sim, intervention_id)
             out = self._record_out(sim, rec)
+            rules_events = self._rules_changed(run, sim)  # ending a rule's intervention stops it
         log.info("intervention_ended id=%s run=%s day=%s", intervention_id, run, rec.ended_tick)
         self._broadcast_event({"type": "intervention_ended", "intervention": out, "run": run})
+        for ev in rules_events:
+            self._broadcast_event(ev)
         return out
 
     async def modify_intervention(
@@ -509,6 +516,63 @@ class SimRunner:
         return await self.add_intervention(
             old.type, scope, params, ramp, replaces=intervention_id, run=run
         )
+
+    # ------------------------------------------------------------------ rules
+
+    async def add_rule(self, spec: dict, run: str = "a") -> dict:
+        sim = self.sim_for(run)
+        async with self.lock:
+            try:
+                rule, engine_events = sim.engine.add_rule(uuid.uuid4().hex[:12], spec)
+            except InterventionError as e:
+                raise self._map(e) from e
+            events = [{**self._enrich(sim, e), "run": run} for e in engine_events]
+            events.extend(self._rules_changed(run, sim))
+            out = rule.to_dict()
+        log.info("rule_added id=%s run=%s type=%s scope=%s", rule.id, run, rule.type, rule.scope)
+        for ev in events:
+            self._broadcast_event(ev)
+        return out
+
+    async def remove_rule(
+        self, rule_id: str, run: str = "a", end_interventions: bool = False
+    ) -> dict:
+        sim = self.sim_for(run)
+        async with self.lock:
+            try:
+                rule, ended = sim.engine.remove_rule(rule_id, end_interventions)
+            except InterventionError as e:
+                raise self._map(e) from e
+            events = [
+                {"type": "intervention_ended", "intervention": self._record_out(sim, r), "run": run}
+                for r in ended
+            ]
+            events.extend(self._rules_changed(run, sim))
+        log.info("rule_removed id=%s run=%s", rule_id, run)
+        for ev in events:
+            self._broadcast_event(ev)
+        return rule.to_dict()
+
+    def rules(self, run: str = "a") -> list[dict]:
+        return self._rules_out(self.sim_for(run))
+
+    @staticmethod
+    def _rules_out(sim: Sim) -> list[dict]:
+        return [r.to_dict() for r in sim.engine.rules]
+
+    def _rules_changed(self, run: str, sim: Sim) -> list[dict]:
+        """A "rules" event with the run's current rules if they changed since last sent."""
+        if sim.engine.rules_version == sim.rules_sent:
+            return []
+        sim.rules_sent = sim.engine.rules_version
+        return [{"type": "rules", "rules": self._rules_out(sim), "run": run}]
+
+    def _enrich(self, sim: Sim, event: dict) -> dict:
+        """Engine intervention events carry the bare record; clients get the API form."""
+        if event["type"] in ("intervention_started", "intervention_ended"):
+            rec = self._find(sim, event["intervention"]["id"])
+            return {**event, "intervention": self._record_out(sim, rec)}
+        return event
 
     def interventions(self, run: str = "a") -> list[dict]:
         sim = self.sim_for(run)
@@ -600,6 +664,7 @@ class SimRunner:
             "resolved_seed": sim.info.resolved_seed,
             "seed_county": sim.seed_county,
             "intervention_log": [r.to_dict() for r in sim.engine.interventions],
+            "rules": [r.to_dict() for r in sim.engine.rules],
             "label": sim.label,
             "branched_at": sim.branched_at,
         }
@@ -667,6 +732,7 @@ class SimRunner:
             "outbreak_over": st["outbreak_over"],
             "max_days": st["max_days"],
             "interventions": [self._record_out(sim, r) for r in sim.engine.interventions],
+            "rules": self._rules_out(sim),
             "label": sim.label,
             "b": self._run_info(self.sim_b) if self.sim_b is not None else None,
         }

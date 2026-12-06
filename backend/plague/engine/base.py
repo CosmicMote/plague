@@ -112,6 +112,7 @@ class InterventionRecord:
     started_tick: int
     ended_tick: int | None = None
     replaces: str | None = None
+    rule_id: str | None = None  # the automatic rule that started it, if any
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -123,6 +124,7 @@ class InterventionRecord:
             "started_tick": self.started_tick,
             "ended_tick": self.ended_tick,
             "replaces": self.replaces,
+            "rule_id": self.rule_id,
         }
 
 
@@ -171,6 +173,17 @@ class Engine(Protocol):
     def national_series(self, start: int = 0) -> Series: ...
 
     def current_result(self) -> StepResult: ...
+
+    # Automatic intervention rules (plague.engine.rules); ``rules_version`` changes whenever a
+    # rule or its per-area state does, so the runner knows when to resend them.
+    rules_version: int
+
+    @property
+    def rules(self) -> list[Any]: ...
+
+    def add_rule(self, rule_id: str, spec: dict[str, Any]) -> tuple[Any, list[dict[str, Any]]]: ...
+
+    def remove_rule(self, rule_id: str, end_interventions: bool = False) -> tuple[Any, list]: ...
 
     def clone(self) -> Engine: ...
 

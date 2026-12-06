@@ -16,6 +16,7 @@ from plague.api.schemas import (
     EndCompareRequest,
     InterventionCreate,
     InterventionPatch,
+    RuleCreate,
     field_errors,
 )
 from plague.runner import RunnerError, SimRunner
@@ -104,6 +105,25 @@ async def modify_intervention(
 @router.delete("/interventions/{intervention_id}")
 async def end_intervention(request: Request, intervention_id: str, run: str = RunParam) -> dict:
     return await _runner(request).end_intervention(intervention_id, run)
+
+
+@router.get("/rules")
+async def list_rules(request: Request, run: str = RunParam) -> dict:
+    return {"rules": _runner(request).rules(run)}
+
+
+@router.post("/rules", status_code=201)
+async def add_rule(request: Request, body: RuleCreate, run: str = RunParam) -> dict:
+    """Add an automatic rule; it is evaluated at once and then at the end of every day."""
+    return await _runner(request).add_rule(body.model_dump(), run)
+
+
+@router.delete("/rules/{rule_id}")
+async def remove_rule(
+    request: Request, rule_id: str, run: str = RunParam, end_interventions: bool = False
+) -> dict:
+    """Stop a rule. The interventions it is running keep going unless end_interventions."""
+    return await _runner(request).remove_rule(rule_id, run, end_interventions)
 
 
 @router.get("/series")

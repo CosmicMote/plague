@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, Response
 from plague import __version__
 from plague.engine.base import MAP_METRICS, POINT_FIELDS
 from plague.engine.interventions import CATALOG
+from plague.engine.rules import RULE_METRICS
 from plague.presets import PRESETS
 from plague.runner import SPEEDS
 from plague.scenario import AGE_LABELS, Scenario
@@ -68,6 +69,7 @@ def _meta_payload(request: Request) -> dict:
         "national_population_by_age": bundle.population.sum(axis=0).tolist(),
         "metric_names": MAP_METRICS,
         "metric_info": METRIC_INFO,
+        "rule_metrics": RULE_METRICS,
         "point_fields": POINT_FIELDS,
         "limits": {"speeds": list(SPEEDS), "max_days": 3650},
         "defaults": scenario_defaults,

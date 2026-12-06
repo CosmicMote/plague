@@ -6,6 +6,7 @@
  * directly on SimStore (sim.interventions, sim.metrics, ...) so single-run code is unchanged. */
 
 import { api, SimSocket } from "../api";
+import { ruleFiredText } from "../rules";
 import { appendPoints } from "../series";
 import type {
   Columns,
@@ -16,6 +17,7 @@ import type {
   Intervention,
   Meta,
   Point,
+  Rule,
   RunInfo,
   Scenario,
   SeedCounty,
@@ -41,6 +43,7 @@ export class RunState {
   seedCounty = $state.raw<SeedCounty | null>(null);
   derivedStats = $state.raw<DerivedStats | null>(null);
   interventions = $state.raw<Intervention[]>([]);
+  rules = $state.raw<Rule[]>([]);
   outbreakOver = $state(false);
 
   national: Columns = {};
@@ -62,6 +65,7 @@ export class RunState {
     this.seedCounty = h.seedCounty ?? null;
     this.derivedStats = h.derivedStats ?? null;
     this.interventions = h.interventions ?? [];
+    this.rules = h.rules ?? [];
     this.outbreakOver = h.outbreakOver ?? false;
   }
 
@@ -180,11 +184,33 @@ export class SimStore {
     this.meta = await api.get<Meta>("/api/meta");
   }
 
-  toast(text: string, kind: Toast["kind"] = "info", ms = 5000): void {
+  /** Show a toast. With a `key`, a visible toast with the same key is updated in place (and its
+   * time extended) instead of adding another. */
+  toast(text: string, kind: Toast["kind"] = "info", ms = 5000, key?: string): void {
+    const prev = key ? this.keyedToasts.get(key) : undefined;
+    if (prev && this.toasts.some((x) => x.id === prev.id)) {
+      clearTimeout(prev.timer);
+      this.toasts = this.toasts.map((x) => (x.id === prev.id ? { ...x, kind, text } : x));
+      prev.timer = setTimeout(() => this.dropToast(prev.id, key), ms);
+      return;
+    }
     const t = { id: ++toastId, kind, text };
     this.toasts = [...this.toasts, t];
-    setTimeout(() => (this.toasts = this.toasts.filter((x) => x.id !== t.id)), ms);
+    const timer = setTimeout(() => this.dropToast(t.id, key), ms);
+    if (key) this.keyedToasts.set(key, { id: t.id, timer });
   }
+
+  private dropToast(id: number, key?: string): void {
+    this.toasts = this.toasts.filter((x) => x.id !== id);
+    if (key && this.keyedToasts.get(key)?.id === id) {
+      this.keyedToasts.delete(key);
+      this.ruleNews.delete(key);
+    }
+  }
+
+  private keyedToasts = new Map<string, { id: number; timer: ReturnType<typeof setTimeout> }>();
+  /** What a rule has done while its toast is showing, so one toast sums up a burst of activity. */
+  private ruleNews = new Map<string, { started: string[]; ended: string[]; first: number; last: number }>();
 
   select(scope: string): void {
     if (scope === this.selectionScope) return;
@@ -276,6 +302,20 @@ export class SimStore {
     const prefix = this.compare && e.run ? `${run.label || run.key.toUpperCase()}: ` : "";
     if (kind === "intervention_started" || kind === "intervention_ended") {
       run.upsertIntervention(e.intervention as Intervention);
+    } else if (kind === "rules") {
+      run.rules = e.rules as Rule[];
+    } else if (kind === "rule_fired") {
+      const rule = run.rules.find((r) => r.id === e.ruleId);
+      if (!this.meta || !rule) return;
+      const key = `rule:${run.key}:${rule.id}`;
+      const day = e.day as number;
+      const n = this.ruleNews.get(key) ?? { started: [], ended: [], first: day, last: day };
+      const add = (list: string[], units: string[]) => units.forEach((u) => list.includes(u) || list.push(u));
+      add(n.started, e.started as string[]);
+      add(n.ended, e.ended as string[]);
+      n.last = day;
+      this.ruleNews.set(key, n);
+      this.toast(`${prefix}${ruleFiredText(rule, n.started, n.ended, [n.first, n.last], this.meta)}`, "info", 7000, key);
     } else if (kind === "status") {
       this.status = e.status as Status;
     } else if (kind === "speed") {

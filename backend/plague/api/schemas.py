@@ -14,6 +14,7 @@ __all__ = [
     "EndCompareRequest",
     "InterventionCreate",
     "InterventionPatch",
+    "RuleCreate",
     "Scenario",
     "field_errors",
 ]
@@ -41,6 +42,23 @@ class InterventionCreate(_Req):
     scope: str = "national"
     params: dict[str, Any] = {}
     ramp_days: float | None = None
+
+
+class RuleCreate(_Req):
+    """An automatic intervention rule (plague.engine.rules); cross-field checks happen there."""
+
+    type: str
+    scope: str = "national"  # "national" | "state:<fips>" | "each_state"
+    params: dict[str, Any] = {}
+    ramp_days: float | None = None
+    label: str = Field("", max_length=120)
+    start_day: int | None = Field(None, ge=0)
+    start_metric: str | None = None
+    start_above: float | None = None
+    end_after_days: int | None = Field(None, ge=1, le=3650)
+    end_metric: str | None = None
+    end_below: float | None = None
+    repeat: bool = False
 
 
 class InterventionPatch(_Req):

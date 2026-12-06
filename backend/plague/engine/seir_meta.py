@@ -49,6 +49,15 @@ from plague.engine.params import (
     spectral_radius,
 )
 from plague.engine.rng import Sampler, make_generators, resolve_seed
+from plague.engine.rules import (
+    ACTIVE,
+    ARMED,
+    DONE,
+    MAX_RULES,
+    Rule,
+    build_rule,
+    unit_scope,
+)
 from plague.scenario import Scenario, SeedCountyMode
 
 COMPARTMENTS = ["S", "E", "Ia", "Is", "H", "R", "D", "V"]
@@ -159,6 +168,9 @@ class SeirMetaEngine:
         self.last_new_symptomatic = np.zeros(self.c)
 
         self._interventions: list[InterventionRecord] = []
+        self._rules: list[Rule] = []
+        self.rules_version = 0  # bumped whenever a rule or its per-area state changes
+        self._state_idx = {f: i for i, f in enumerate(self.bundle.state_fips_list)}
         self._init_controls()
 
         self._tick = 0
@@ -381,7 +393,9 @@ class SeirMetaEngine:
         self._last_controls = ctrl
         self._last_flows = {"new_e": new_e, "to_h": to_h, "to_d": to_d, "doses": doses}
         self._after_step(ctrl)
-        return self._record()
+        result = self._record()
+        result.events.extend(self._evaluate_rules(self._rules))
+        return result
 
     def _after_step(self, ctrl: Controls) -> None:
         pass
@@ -698,13 +712,174 @@ class SeirMetaEngine:
             raise InterventionError("not_available", f"{label} is available on day {day}")
 
     def end_intervention(self, intervention_id: str) -> None:
+        """End an intervention (the user's action). If a rule started it, that rule stops acting
+        in that area: the user's decision overrides the rule there."""
+        rec = self._end_record(intervention_id)
+        if rec.rule_id is not None:
+            for rule in self._rules:
+                for unit in rule.units.values():
+                    if unit.intervention_id == rec.id:
+                        unit.status, unit.intervention_id, unit.since = DONE, None, None
+                        self.rules_version += 1
+
+    def _end_record(self, intervention_id: str) -> InterventionRecord:
         for rec in self._interventions:
             if rec.id == intervention_id:
                 if rec.ended_tick is not None:
                     raise InterventionError("validation", "intervention already ended")
                 rec.ended_tick = self._tick
-                return
+                return rec
         raise InterventionError("not_found", f"no intervention {intervention_id}")
+
+    # ------------------------------------------------------------------ rules
+
+    @property
+    def rules(self) -> list[Rule]:
+        return list(self._rules)
+
+    def add_rule(self, rule_id: str, spec: dict[str, Any]) -> tuple[Rule, list[dict[str, Any]]]:
+        """Validate and add a rule, then evaluate it on today's values (so a rule whose condition
+        already holds acts now). Returns the rule and the events it caused."""
+        if len(self._rules) >= MAX_RULES:
+            raise InterventionError("validation", f"at most {MAX_RULES} rules per run")
+        rule = build_rule(rule_id, spec, self._tick, self.bundle.state_fips_list)
+        self._rules.append(rule)
+        self.rules_version += 1
+        return rule, self._evaluate_rules([rule])
+
+    def remove_rule(
+        self, rule_id: str, end_interventions: bool = False
+    ) -> tuple[Rule, list[InterventionRecord]]:
+        """Stop a rule. Interventions it is running keep going unless ``end_interventions``;
+        returns the rule and the records ended."""
+        for i, rule in enumerate(self._rules):
+            if rule.id == rule_id:
+                del self._rules[i]
+                self.rules_version += 1
+                ended = []
+                if end_interventions:
+                    for unit in rule.units.values():
+                        if unit.status == ACTIVE and unit.intervention_id:
+                            ended.append(self._end_record(unit.intervention_id))
+                return rule, ended
+        raise InterventionError("not_found", f"no rule {rule_id}")
+
+    def _rule_metric(self, metric: str) -> NDArray[np.float64]:
+        """A rule metric for every state (in bundle order) and, last, the nation."""
+        nat = self.national_hist.data[-7:]
+        st = self.state_hist.data[-7:]
+
+        def latest(name: str) -> NDArray[np.float64]:
+            return np.append(
+                st[-1, :, STATE_POINT_FIELDS.index(name)], nat[-1, POINT_FIELDS.index(name)]
+            )
+
+        def week_mean(name: str) -> NDArray[np.float64]:
+            s = st[:, :, STATE_POINT_FIELDS.index(name)].mean(axis=0)
+            return np.append(s, nat[:, POINT_FIELDS.index(name)].mean())
+
+        per_100k = 1e5 / np.append(self.state_pop0, self.county_pop0.sum())
+        if metric == "hospitalized_per_100k":
+            return latest("H") * per_100k
+        if metric == "active_per_100k":
+            return latest("active_infections") * per_100k
+        if metric == "hospital_occupancy":
+            h, cap = latest("H"), latest("hospital_capacity")
+            with np.errstate(divide="ignore", invalid="ignore"):
+                return np.where(cap > 0, h / cap, np.where(h > 0, np.inf, 0.0))
+        flows = {
+            "new_infections_per_100k": "new_infections",
+            "new_hospitalizations_per_100k": "new_hospitalizations",
+            "new_deaths_per_100k": "new_deaths",
+        }
+        return week_mean(flows[metric]) * per_100k
+
+    def _evaluate_rules(self, rules: list[Rule]) -> list[dict[str, Any]]:
+        """Start and end rule interventions on today's values. Returns events: one
+        intervention_started/ended per record and one rule_fired summary per rule that acted."""
+        if not rules:
+            return []
+        cache: dict[str, NDArray[np.float64]] = {}
+
+        def value(metric: str, unit: str) -> float:
+            if metric not in cache:
+                cache[metric] = self._rule_metric(metric)
+            arr = cache[metric]
+            return float(arr[-1] if unit == "national" else arr[self._state_idx[unit]])
+
+        records = {r.id: r for r in self._interventions}
+        events: list[dict[str, Any]] = []
+        for rule in rules:
+            started: list[str] = []
+            ended: list[str] = []
+            for unit, st in rule.units.items():
+                if st.status == ACTIVE:
+                    rec = records.get(st.intervention_id or "")
+                    if rec is None or rec.ended_tick is not None:
+                        st.status, st.intervention_id, st.since = DONE, None, None
+                        self.rules_version += 1
+                        continue
+                    due = (
+                        rule.end_after_days is not None
+                        and self._tick - (st.since or 0) >= rule.end_after_days
+                    ) or (
+                        rule.end_metric is not None
+                        and value(rule.end_metric, unit) < (rule.end_below or 0.0)
+                    )
+                    if due:
+                        self._end_record(rec.id)
+                        st.status = ARMED if rule.repeat else DONE
+                        st.intervention_id, st.since = None, None
+                        ended.append(unit)
+                        events.append({"type": "intervention_ended", "intervention": rec.to_dict()})
+                    continue
+                if st.status != ARMED:
+                    continue
+                due = (rule.start_day is not None and self._tick >= rule.start_day) or (
+                    rule.start_metric is not None
+                    and value(rule.start_metric, unit) > (rule.start_above or 0.0)
+                )
+                if not due:
+                    continue
+                rec = InterventionRecord(
+                    id=f"rule-{rule.id}-{unit}-{st.fired + 1}",
+                    type=rule.type,
+                    scope=unit_scope(unit),
+                    params=dict(rule.params),
+                    ramp_days=rule.ramp_days,
+                    started_tick=self._tick,
+                    rule_id=rule.id,
+                )
+                try:
+                    self.apply_intervention(rec)
+                except InterventionError as e:
+                    # e.g. a vaccine not yet available: stay armed and try again tomorrow.
+                    if st.waiting != e.message:
+                        st.waiting = e.message
+                        self.rules_version += 1
+                    continue
+                records[rec.id] = rec
+                st.status, st.intervention_id, st.since, st.waiting = (
+                    ACTIVE,
+                    rec.id,
+                    self._tick,
+                    None,
+                )
+                st.fired += 1
+                started.append(unit)
+                events.append({"type": "intervention_started", "intervention": rec.to_dict()})
+            if started or ended:
+                self.rules_version += 1
+                events.append(
+                    {
+                        "type": "rule_fired",
+                        "rule_id": rule.id,
+                        "day": self._tick,
+                        "started": started,
+                        "ended": ended,
+                    }
+                )
+        return events
 
     def compartment_totals(self) -> dict[str, NDArray[np.float64]]:
         return {name: self.x[i].copy() for i, name in enumerate(COMPARTMENTS)}

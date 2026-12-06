@@ -55,6 +55,7 @@ export interface Meta {
   nationalPopulationByAge: number[];
   metricNames: string[];
   metricInfo: Record<string, MetricInfo>;
+  ruleMetrics: Record<string, RuleMetric>; // keys camelCased (snakeToCamel of the metric name)
   limits: { speeds: number[]; maxDays: number };
   defaults: Scenario;
   scenarioSchema: JsonSchema;
@@ -153,8 +154,41 @@ export interface Intervention {
   startedTick: number;
   endedTick: number | null;
   replaces: string | null;
+  ruleId: string | null; // the automatic rule that started it, if any
   warnings: string[];
   active: boolean;
+}
+
+/** An automatic intervention rule (backend plague.engine.rules). Metric names stay snake_case. */
+export interface RuleUnit {
+  status: "armed" | "active" | "done";
+  interventionId: string | null;
+  since: number | null;
+  fired: number;
+  waiting: string | null;
+}
+
+export interface Rule {
+  id: string;
+  type: string;
+  params: Record<string, number | string>;
+  rampDays: number;
+  scope: string; // "national" | "state:<fips>" | "each_state"
+  startDay: number | null;
+  startMetric: string | null;
+  startAbove: number | null;
+  endAfterDays: number | null;
+  endMetric: string | null;
+  endBelow: number | null;
+  repeat: boolean;
+  label: string;
+  createdTick: number;
+  units: Record<string, RuleUnit>; // "national" or state FIPS
+}
+
+export interface RuleMetric {
+  label: string;
+  unit: string;
 }
 
 export interface DerivedStats {
@@ -177,6 +211,7 @@ export interface RunInfo {
   derivedStats?: DerivedStats;
   outbreakOver?: boolean;
   interventions?: Intervention[];
+  rules?: Rule[];
 }
 
 export interface Hello extends RunInfo {

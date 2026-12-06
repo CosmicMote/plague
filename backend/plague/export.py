@@ -103,6 +103,7 @@ def run_json(run: dict, engine, states: list, counties: list, scope: str) -> Ite
         "resolved_seed": run["resolved_seed"],
         "seed_county": run["seed_county"],
         "intervention_log": run["intervention_log"],
+        "rules": run.get("rules", []),
         "notes": "Toy model with illustrative parameters; not a forecast.",
     }
     text = json.dumps(head)

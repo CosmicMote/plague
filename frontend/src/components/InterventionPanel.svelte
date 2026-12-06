@@ -4,6 +4,9 @@
   import { sim } from "../lib/stores/sim.svelte";
   import { ui } from "../lib/stores/ui.svelte";
   import type { Intervention, InterventionType, ParamSpec } from "../lib/types";
+  import { describeRule, ruleStatus } from "../lib/rules";
+  import ParamFields from "./ParamFields.svelte";
+  import RuleForm from "./RuleForm.svelte";
 
   type CardState = {
     scope: string; // "national" or state fips
@@ -34,7 +37,44 @@
   let applyBoth = $state(false);
 
   const active = $derived(run.interventions.filter((r) => r.endedTick === null));
+  const manualActive = $derived(active.filter((r) => !r.ruleId));
   const history = $derived(run.interventions.filter((r) => r.endedTick !== null));
+  // Interventions started by rules, one group per rule (an each-state rule can run dozens).
+  const ruleGroups = $derived.by(() => {
+    const groups = new Map<string, Intervention[]>();
+    for (const r of active) if (r.ruleId) groups.set(r.ruleId, [...(groups.get(r.ruleId) ?? []), r]);
+    return [...groups.entries()];
+  });
+  let addingRule = $state(false);
+
+  function ruleName(id: string, type: string): string {
+    const rule = run.rules.find((x) => x.id === id);
+    return rule?.label || meta?.interventionCatalog[snakeToCamel(type)]?.label || type;
+  }
+
+  function areas(recs: Intervention[]): string {
+    if (recs.length === 1) return scopeLabel(recs[0].scope);
+    const abbr = recs.map((r) => meta?.states.find((s) => `state:${s.fips}` === r.scope)?.abbr ?? r.scope);
+    return `${recs.length} states: ${abbr.length > 8 ? `${abbr.slice(0, 8).join(", ")} +${abbr.length - 8}` : abbr.join(", ")}`;
+  }
+
+  async function endGroup(recs: Intervention[]) {
+    try {
+      for (const r of recs) await api.del(`/api/sim/interventions/${r.id}${q}`);
+      sim.toast(`Ended ${recs.length} rule intervention${recs.length > 1 ? "s" : ""}; the rule stops acting in ${recs.length > 1 ? "those areas" : "that area"}.`);
+    } catch (e) {
+      sim.toast(e instanceof ApiError ? e.message : String(e), "error");
+    }
+  }
+
+  async function removeRule(id: string) {
+    try {
+      await api.del(`/api/sim/rules/${id}?end_interventions=true${run.key === "b" ? "&run=b" : ""}`);
+      sim.toast(`Rule removed${other ? ` from run ${run.key.toUpperCase()}` : ""}; the interventions it was running ramp down from day ${sim.day + 1}.`);
+    } catch (e) {
+      sim.toast(e instanceof ApiError ? e.message : String(e), "error");
+    }
+  }
   const editing = $derived(ui.editingIntervention ? run.interventions.find((r) => r.id === ui.editingIntervention) : undefined);
 
   function runName(r: typeof run): string {
@@ -160,10 +200,21 @@
   <section>
     <h3>Active interventions{sim.b ? ` in run ${run.key.toUpperCase()}` : ""} ({active.length})</h3>
     {#if active.length === 0}
-      <p class="muted">None. Start one below; actions work while paused or running.</p>
+      <p class="muted">None. Start one below, or add a rule; actions work while paused or running.</p>
     {:else}
       <ul class="list">
-        {#each active as r (r.id)}
+        {#each ruleGroups as [ruleId, recs] (ruleId)}
+          <li class="by-rule">
+            <div>
+              <strong>{ruleName(ruleId, recs[0].type)}</strong> <span class="tag">rule</span> · {areas(recs)}
+              <div class="params"><span>started by an automatic rule; it ends them by itself if the rule has an end condition</span></div>
+            </div>
+            <div class="actions">
+              <button class="danger" onclick={() => endGroup(recs)} title="End these now; the rule then stops acting in these areas">End</button>
+            </div>
+          </li>
+        {/each}
+        {#each manualActive as r (r.id)}
           {@const t = meta?.interventionCatalog[snakeToCamel(r.type)]}
           <li class:editing={ui.editingIntervention === r.id}>
             <div>
@@ -194,10 +245,40 @@
             <li>
               {meta?.interventionCatalog[snakeToCamel(r.type)]?.label ?? r.type} · {scopeLabel(r.scope)} · days {r.startedTick}–{r.endedTick}
               {#if r.replaces}<span class="muted">(modified)</span>{/if}
+              {#if r.ruleId}<span class="tag">rule</span>{/if}
             </li>
           {/each}
         </ul>
       </details>
+    {/if}
+  </section>
+
+  <section>
+    <div class="rules-head">
+      <h3>Automatic rules{sim.b ? ` in run ${run.key.toUpperCase()}` : ""} ({run.rules.length})</h3>
+      {#if !addingRule}<button onclick={() => (addingRule = true)} disabled={!sim.simId}>+ New rule</button>{/if}
+    </div>
+    {#if addingRule}
+      <RuleForm targets={other && applyBoth ? [run.key, other.key] : [run.key]} onDone={() => (addingRule = false)} />
+    {/if}
+    {#if run.rules.length === 0 && !addingRule}
+      <p class="muted">Start and end an intervention by itself: on a given day, or when a measure such as hospitalizations crosses a threshold, nationally or in each state.</p>
+    {/if}
+    {#if meta && run.rules.length}
+      <ul class="list rules">
+        {#each run.rules as rule (rule.id)}
+          {@const st = ruleStatus(rule, meta)}
+          <li>
+            <div>
+              {#if rule.label}<strong>{rule.label}</strong> · {/if}{describeRule(rule, meta)}
+              <div class="status" class:on={st.active}>{st.text}</div>
+            </div>
+            <div class="actions">
+              <button class="danger" onclick={() => removeRule(rule.id)} title="Remove the rule and end the interventions it is running">Remove</button>
+            </div>
+          </li>
+        {/each}
+      </ul>
     {/if}
   </section>
 
@@ -224,23 +305,7 @@
                 {/each}
               </select>
             </label>
-            {#each Object.entries(t.params) as [pk, p] (pk)}
-              <label class="row">
-                <span>{p.label ?? pk}{p.unit && p.unit !== "fraction" ? ` (${p.unit})` : ""}</span>
-                {#if p.kind === "enum"}
-                  <select bind:value={card.params[pk]}>
-                    {#each p.options ?? [] as o (o)}<option value={o}>{o}</option>{/each}
-                  </select>
-                {:else}
-                  <span class="slider">
-                    <input type="range" min={p.min} max={p.max} step={p.step ?? 0.01} bind:value={card.params[pk]} aria-label={p.label ?? pk} />
-                    <input type="number" min={p.min} max={p.max} step={p.step ?? 0.01} bind:value={card.params[pk]} aria-label="{p.label ?? pk} value" />
-                    {#if p.unit === "fraction"}<span class="muted pct">{Math.round(Number(card.params[pk]) * 100)}%</span>{/if}
-                  </span>
-                {/if}
-              </label>
-              {#if card.errors[`params.${pk}`]}<div class="err">{card.errors[`params.${pk}`]}</div>{/if}
-            {/each}
+            <ParamFields type={t} bind:params={card.params} errors={card.errors} />
             <details class="adv">
               <summary>Advanced</summary>
               <label class="row">
@@ -337,6 +402,32 @@
   .history li {
     display: block;
   }
+  .rules-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .rules li {
+    font-size: 0.8rem;
+  }
+  .status {
+    color: var(--muted);
+    font-size: 0.75rem;
+    margin-top: 0.15rem;
+  }
+  .status.on {
+    color: var(--ok-fg);
+    font-weight: 600;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 0.68rem;
+    padding: 0 0.3rem;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 3px;
+    vertical-align: 1px;
+  }
   .params {
     display: flex;
     gap: 0.6rem;
@@ -379,20 +470,6 @@
     gap: 0.5rem;
     font-size: 0.8rem;
     margin-bottom: 0.25rem;
-  }
-  .slider {
-    display: flex;
-    gap: 0.4rem;
-    align-items: center;
-  }
-  .slider input[type="range"] {
-    flex: 1;
-  }
-  .slider input[type="number"] {
-    width: 5.5rem;
-  }
-  .pct {
-    width: 2.5rem;
   }
   .avail {
     font-size: 0.75rem;

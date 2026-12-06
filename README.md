@@ -160,8 +160,15 @@ make data         # tools/data/fetch.py (downloads into data/raw/) + build_bundl
 6. **Interventions**: start, edit (ends the old record and starts a new one) and end
    interventions at national or state scope, paused or running. They take effect from the next
    step. Vaccination and treatment unlock on their availability days.
+   **Automatic rules** start an intervention by themselves, nationally, in one state or in each
+   state separately: on a given day, or when a measure (hospitalized, hospital occupancy, new
+   hospitalizations, infections or deaths, active infections) rises above a threshold. They can
+   end it after some days or when a measure falls below a lower threshold, and can repeat.
+   Rules are checked at the end of each day; what they start takes effect from the next step,
+   as if you had started it then. Ending a rule's intervention yourself stops the rule in that
+   area; removing a rule also ends what it is running. A branched run keeps the rules.
 7. **Export** (top right of the side panel): run JSON (scenario, seed, seed county, intervention
-   log, national and state series) and CSVs (national, states, counties).
+   log, rules, national and state series) and CSVs (national, states, counties).
 8. **Compare two runs** (optional), stepped together on one clock:
    - *Branch* (top bar) copies the current run at today's date into run B, including its random
      state, so with no changes B repeats A exactly. Then start different interventions in each

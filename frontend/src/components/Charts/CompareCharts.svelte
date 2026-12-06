@@ -131,6 +131,7 @@
     ] as const) {
       for (const iv of r.interventions) {
         if (!relevant(iv.scope)) continue;
+        if (iv.ruleId && iv.scope !== "national" && iv.scope !== `state:${stateFips}`) continue; // see ChartsPanel
         // A branch inherits A's earlier interventions; show those once (on A).
         if (letter === "B" && runB.branchedAt !== null && iv.startedTick < runB.branchedAt && runA.interventions.some((x) => x.id === iv.id)) continue;
         const label = meta?.interventionCatalog[snakeToCamel(iv.type)]?.label ?? iv.type;
