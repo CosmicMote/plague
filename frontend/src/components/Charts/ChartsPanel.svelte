@@ -7,6 +7,7 @@
   import AgeSummary from "./AgeSummary.svelte";
   import { sim } from "../../lib/stores/sim.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
+  import { timeline } from "../../lib/stores/timeline.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
   import CompareCharts from "./CompareCharts.svelte";
   import InfoTip from "../InfoTip.svelte";
@@ -96,6 +97,8 @@
       out.push({ day: r.startedTick, label: `▶ ${label} (${where}) day ${r.startedTick}`, kind: "start" });
       if (r.endedTick !== null) out.push({ day: r.endedTick, label: `■ End ${label} (${where}) day ${r.endedTick}`, kind: "end" });
     }
+    // The day the map shows while scrubbing or replaying it (see TimelineBar).
+    if (timeline.day !== null) out.push({ day: timeline.day, label: `Map shows day ${timeline.day}`, kind: "start", color: theme.current === "dark" ? "#e3e7ed" : "#1c2430" });
     return out;
   });
 

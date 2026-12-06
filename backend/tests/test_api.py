@@ -224,6 +224,22 @@ def test_series_scopes(client):
     assert client.get("/api/sim/series?scope=county:1").status_code == 400
 
 
+def test_map_replay(client, bundle):
+    new_sim(client)
+    step(client, 5)
+    c = bundle.n_counties
+    r = client.get("/api/sim/map?day=2")
+    assert r.status_code == 200 and r.headers["content-type"] == "application/octet-stream"
+    day2 = np.frombuffer(r.content, dtype="<f4").reshape(len(MAP_METRICS), c)
+    assert day2[0].sum() > 0
+    assert client.get("/api/sim/map?day=6").status_code == 400  # not simulated yet
+    assert client.get("/api/sim/map?day=-1").status_code == 422
+    assert client.get("/api/sim/map?day=0&run=b").status_code == 404  # no comparison run
+    peaks = client.get("/api/sim/map/peaks").json()
+    assert peaks["day"] == 5 and set(peaks["peaks"]) == set(MAP_METRICS)
+    assert peaks["peaks"]["active_per_100k"] > 0
+
+
 def test_exports(client, bundle):
     new_sim(client)
     step(client, 3)

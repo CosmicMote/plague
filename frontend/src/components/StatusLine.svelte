@@ -2,6 +2,7 @@
   import { snakeToCamel } from "../lib/case";
   import { fmtInt, fmtNum, fmtPct } from "../lib/format";
   import { sim } from "../lib/stores/sim.svelte";
+  import { timeline } from "../lib/stores/timeline.svelte";
   import { ui } from "../lib/stores/ui.svelte";
 
   const meta = $derived(sim.meta);
@@ -18,11 +19,14 @@
 
   const hovered = $derived.by(() => {
     void sim.metricsVersion;
+    void timeline.version;
+    void timeline.day;
     const i = ui.hoveredCounty;
     if (i === null || !meta) return null;
     const c = meta.counties[i];
     const k = meta.metricNames.indexOf(ui.metric);
-    const v = sim.metrics ? sim.metrics[k * meta.counties.length + i] : null;
+    const m = timeline.metrics(sim.a); // the map's day, live or replayed
+    const v = m ? m[k * meta.counties.length + i] : null;
     const mi = meta.metricInfo[snakeToCamel(ui.metric)];
     return `${c.name}, ${c.stateAbbr} · pop ${fmtInt(c.population)} · ${mi.label}: ${v === null ? "–" : mi.unit === "fraction" ? fmtPct(v, 1) : fmtNum(v) + " " + mi.unit}`;
   });

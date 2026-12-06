@@ -195,3 +195,29 @@ def test_age_breakdown_sums_to_totals():
         nat[age_key("new_deaths", 4)][-1]
     )
     assert cur.states_by_age is not None and cur.states_by_age.shape == (2, len(AGE_FIELDS), 5)
+
+
+def test_map_replay_matches_live_frames():
+    """county_metrics_at(day) rebuilds what the live map showed that day; peaks track the max."""
+    from plague.engine.seir_meta import map_range_stat
+
+    rng = np.random.default_rng(11)
+    pop = rng.integers(1000, 200000, size=(8, 5)).astype(float)
+    b = synthetic_bundle(pop, rng.uniform(0.5, 5, (5, 5)))
+    sc = quiet_scenario(deterministic=False, seed=3)
+    sc.pathogen = preset_pathogen("severe_respiratory")
+    sc.pathogen.immunity_duration_days = 60
+    sc.population.initial_infected = 50
+    eng = SeirMetaEngine()
+    eng.initialize(sc, b)
+    live = {0: eng.county_metrics()}
+    for _ in range(90):
+        r = eng.step()
+        live[r.day] = r.county_metrics
+    for day in [0, 3, 6, 7, 30, 90]:
+        np.testing.assert_allclose(eng.county_metrics_at(day), live[day], rtol=1e-5, atol=1e-4)
+    assert live[30][1].max() > 0  # the 7-day sum was exercised
+    expected = np.max([map_range_stat(m) for m in live.values()], axis=0)
+    np.testing.assert_allclose(eng.map_peaks, expected, rtol=1e-6)
+    with pytest.raises(IndexError):
+        eng.county_metrics_at(91)

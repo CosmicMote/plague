@@ -33,6 +33,7 @@ from fastapi import WebSocket
 from plague.data.bundle import Bundle
 from plague.engine.base import (
     COUNTY_HISTORY_FIELDS,
+    MAP_METRICS,
     Engine,
     InterventionRecord,
     RunInfo,
@@ -570,6 +571,27 @@ class SimRunner:
         self.parse_scope(scope)
         async with self.lock:
             return {"scope": scope, "series": self._series_unlocked(sim, scope)}
+
+    async def map_at(self, day: int, run: str = "a") -> bytes:
+        """The county map metrics for a past day, in the frames' binary layout (metric-major
+        little-endian float32)."""
+        sim = self.sim_for(run)
+        async with self.lock:
+            tick = sim.engine.tick
+            if not 0 <= day <= tick:
+                raise RunnerError("validation", f"day must be 0..{tick}", {"day": "out of range"})
+            return sim.engine.county_metrics_at(day).astype("<f4").tobytes()
+
+    async def map_peaks(self, run: str = "a") -> dict:
+        """Per map metric, the run's highest daily auto-range value so far: a colour range that
+        holds still while replaying the map."""
+        sim = self.sim_for(run)
+        async with self.lock:
+            peaks = sim.engine.map_peaks
+            return {
+                "day": sim.engine.tick,
+                "peaks": {m: float(peaks[k]) for k, m in enumerate(MAP_METRICS)},
+            }
 
     def run_metadata(self, sim: Sim) -> dict:
         return {

@@ -52,6 +52,19 @@ from plague.engine.rng import Sampler, make_generators, resolve_seed
 from plague.scenario import Scenario, SeedCountyMode
 
 COMPARTMENTS = ["S", "E", "Ia", "Is", "H", "R", "D", "V"]
+
+
+def map_range_stat(metrics: NDArray[np.floating]) -> NDArray[np.float64]:
+    """Per map metric (rows), the 99th percentile of the positive county values: the statistic
+    the map's auto colour range uses (frontend colors.ts autoMax). 0 where no county is above 0."""
+    out = np.zeros(len(metrics))
+    for k, row in enumerate(metrics):
+        pos = row[row > 0]
+        if pos.size:
+            out[k] = np.percentile(pos, 99, method="higher")
+    return out
+
+
 S_, E_, IA_, IS_, H_, R_, D_, V_ = range(8)
 
 
@@ -163,6 +176,8 @@ class SeirMetaEngine:
         self.county_hist = DayBuffer(
             (len(COUNTY_HISTORY_FIELDS), self.c), dtype=np.float32, capacity=days
         )
+        # Per map metric, the highest daily 99th percentile so far (see map_peaks).
+        self.map_peaks = np.zeros(len(MAP_METRICS))
         k = len(AGE_FIELDS)
         self.national_age_hist = DayBuffer((k, self.a), capacity=days)
         self.state_age_hist = DayBuffer((self.n_states, k, self.a), dtype=np.float32, capacity=days)
@@ -519,11 +534,13 @@ class SeirMetaEngine:
             self._outbreak_event_sent = True
             events.append({"type": "outbreak_ended", "day": self._tick})
 
+        county_metrics = self.county_metrics()
+        self.map_peaks = np.maximum(self.map_peaks, map_range_stat(county_metrics))
         return StepResult(
             day=self._tick,
             national=national,
             states=states,
-            county_metrics=self.county_metrics(),
+            county_metrics=county_metrics,
             events=events,
             outbreak_over=self.outbreak_over,
             states_by_age=state_age,
@@ -540,6 +557,28 @@ class SeirMetaEngine:
         out[2] = per_county[D_] * scale
         out[3] = per_county[H_] * scale
         out[4] = (per_county[R_] + per_county[V_]) / pop
+        return out
+
+    def county_metrics_at(self, day: int) -> NDArray[np.float32]:
+        """The map metrics for a recorded day (0..tick), rebuilt from the county history.
+
+        Same layout as county_metrics(), which they match for the current day up to float32
+        rounding: the 7-day new-infection sum is taken over the stored daily values.
+        """
+        hist = self.county_hist.data
+        if not 0 <= day < len(hist):
+            raise IndexError(f"day {day} is not recorded (0..{len(hist) - 1})")
+        col = {f: i for i, f in enumerate(COUNTY_HISTORY_FIELDS)}
+        row = hist[day].astype(np.float64)
+        week = hist[max(0, day - 6) : day + 1, col["new_infections"]].astype(np.float64)
+        pop = self.county_pop0
+        scale = 1e5 / pop
+        out = np.empty((len(MAP_METRICS), self.c), dtype=np.float32)
+        out[0] = row[col["active_infections"]] * scale
+        out[1] = week.sum(axis=0) * scale
+        out[2] = row[col["cumulative_deaths"]] * scale
+        out[3] = row[col["hospitalized"]] * scale
+        out[4] = (row[col["recovered"]] + row[col["vaccinated"]]) / pop
         return out
 
     def clone(self) -> SeirMetaEngine:

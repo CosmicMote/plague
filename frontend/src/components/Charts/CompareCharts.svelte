@@ -9,6 +9,7 @@
   import { ageSlice, normalizeSeries, smooth7, type ChartSeries, type ScopeKind } from "../../lib/series";
   import { sim, type RunState } from "../../lib/stores/sim.svelte";
   import { theme } from "../../lib/stores/theme.svelte";
+  import { timeline } from "../../lib/stores/timeline.svelte";
   import type { Term } from "../InfoTip.svelte";
   import UPlotChart, { type Marker } from "./UPlotChart.svelte";
 
@@ -139,6 +140,8 @@
       }
     }
     if (runB.branchedAt !== null) out.push({ day: runB.branchedAt, label: `⑂ B branched from A on day ${runB.branchedAt}`, kind: "end", color: grey });
+    // The day the map shows while scrubbing or replaying it (see TimelineBar).
+    if (timeline.day !== null) out.push({ day: timeline.day, label: `Map shows day ${timeline.day}`, kind: "start", color: theme.current === "dark" ? "#e3e7ed" : "#1c2430" });
     return out;
   });
 

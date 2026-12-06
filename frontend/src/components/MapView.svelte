@@ -9,6 +9,7 @@
   import { fmtInt, fmtNum, fmtPct } from "../lib/format";
   import { sim, type RunState } from "../lib/stores/sim.svelte";
   import { theme } from "../lib/stores/theme.svelte";
+  import { timeline } from "../lib/stores/timeline.svelte";
   import { ui } from "../lib/stores/ui.svelte";
   import MapLegend from "./MapLegend.svelte";
 
@@ -51,8 +52,11 @@
   const runOf = (key: "a" | "b"): RunState => (key === "b" && sim.b ? sim.b : sim.a);
   const dataRun = $derived(runOf(show === "b" ? "b" : "a"));
 
+  /** The map shows the live frame, or the timeline's day (see stores/timeline.svelte.ts). */
+  const shownDay = $derived(timeline.day ?? sim.day);
+
   function metricSlice(r: RunState = dataRun): Float32Array | null {
-    const m = r.metrics;
+    const m = timeline.metrics(r);
     if (!m || !nCounties || metricIdx < 0) return null;
     return m.subarray(metricIdx * nCounties, (metricIdx + 1) * nCounties);
   }
@@ -61,6 +65,8 @@
   const delta = $derived.by(() => {
     void sim.a.metricsVersion;
     void sim.b?.metricsVersion;
+    void timeline.version;
+    void timeline.day;
     if (show !== "delta" || !sim.b) return null;
     const a = metricSlice(sim.a);
     const b = metricSlice(sim.b);
@@ -71,6 +77,8 @@
   const range = $derived.by(() => {
     void sim.a.metricsVersion;
     void sim.b?.metricsVersion;
+    void timeline.version;
+    void timeline.day;
     const floor = ui.metric === "immune_fraction" ? 0.01 : 1;
     if (show === "delta") {
       if (ui.rangeMode === "fixed") return info?.fixedMax ?? 1;
@@ -78,6 +86,10 @@
     }
     if (ui.rangeMode === "fixed") return info?.fixedMax ?? 1;
     const runs = sim.b ? [sim.a, sim.b] : [dataRun];
+    // Replaying: hold the range at the run's peak, so colours compare across days (a quiet early
+    // day must not look as intense as the peak). Per-frame auto until the peaks have loaded.
+    const peaks = timeline.day === null ? [] : runs.map((r) => timeline.peaks[r.key]?.[ui.metric]);
+    if (peaks.length && peaks.every((p) => p !== undefined)) return Math.max(floor, ...(peaks as number[]));
     return Math.max(floor, ...runs.map((r) => autoMax(metricSlice(r))));
   });
 
@@ -136,7 +148,7 @@
         autoHighlight: true,
         highlightColor: [255, 255, 255, 140],
         updateTriggers: {
-          getFillColor: [dataRun.metricsVersion, sim.b?.metricsVersion, show, ui.metric, scale, max, theme.current],
+          getFillColor: [dataRun.metricsVersion, sim.b?.metricsVersion, timeline.version, timeline.day, show, ui.metric, scale, max, theme.current],
           getLineColor: [theme.current, borderAlpha],
         },
       }),
@@ -176,7 +188,7 @@
           getLineWidth: 2.5,
         }),
       );
-      if (sim.day === 0 && meta) {
+      if (shownDay === 0 && meta) {
         const c = meta.counties[seed.index];
         layers.push(
           new TextLayer({
@@ -303,17 +315,22 @@
 
   $effect(() => {
     // Re-render on any input change (metrics, metric, scale, range, selection, zoom band).
-    void [dataRun.metricsVersion, sim.b?.metricsVersion, delta, show, ui.metric, ui.scale, range, sim.selectionScope, dataRun.seedCounty, sim.day, zoom, theme.current, sim.b ? ui.hoveredCounty : null];
+    void [dataRun.metricsVersion, sim.b?.metricsVersion, timeline.version, timeline.day, delta, show, ui.metric, ui.scale, range, sim.selectionScope, dataRun.seedCounty, shownDay, zoom, theme.current, sim.b ? ui.hoveredCounty : null];
     deck?.setProps({ layers: buildLayers() as never });
   });
 
   const hoverInfo = $derived.by(() => {
     void sim.a.metricsVersion;
     void sim.b?.metricsVersion;
+    void timeline.version;
+    void timeline.day;
     if (!hover || !meta) return null;
     const c = meta.counties[hover.index];
     const n = nCounties;
-    const read = (r: RunState) => (r.metrics ? meta.metricNames.map((_, k) => r.metrics![k * n + hover!.index]) : null);
+    const read = (r: RunState) => {
+      const m = timeline.metrics(r);
+      return m ? meta.metricNames.map((_, k) => m[k * n + hover!.index]) : null;
+    };
     const vals = read(dataRun);
     const valsB = sim.b ? read(sim.b) : null;
     const valsA = sim.b ? read(sim.a) : null;
@@ -352,7 +369,7 @@
       <button class:on={ui.scale === "log"} onclick={() => (ui.scale = "log")}>Log</button>
     </div>
     <div class="seg" role="group" aria-label="Color range">
-      <button class:on={ui.rangeMode === "auto"} onclick={() => (ui.rangeMode = "auto")} title="Range from the current 99th percentile">Auto</button>
+      <button class:on={ui.rangeMode === "auto"} onclick={() => (ui.rangeMode = "auto")} title="Range from the current 99th percentile (while replaying: the run's peak, so days compare)">Auto</button>
       <button class:on={ui.rangeMode === "fixed"} onclick={() => (ui.rangeMode = "fixed")} title="Fixed range per metric">Fixed</button>
     </div>
     <button onclick={resetView}>Reset view</button>
@@ -370,7 +387,7 @@
   {/if}
   {#if hoverInfo}
     <div class="tooltip" class:wide={!!hoverInfo.valsB} style:left="{tipLeft}px" style:top="{hover!.y + 14}px">
-      <div class="t-title">{hoverInfo.c.name}, {hoverInfo.c.stateAbbr}</div>
+      <div class="t-title">{hoverInfo.c.name}, {hoverInfo.c.stateAbbr}{#if timeline.day !== null}<span class="t-day"> · day {timeline.day}</span>{/if}</div>
       <div>Population {fmtInt(hoverInfo.c.population)}</div>
       {#if hoverInfo.valsA && hoverInfo.valsB && meta}
         <div class="t-row t-head"><span></span><span class="ca">A</span><span class="cb">B</span></div>
@@ -457,6 +474,10 @@
   }
   .t-title {
     font-weight: 600;
+  }
+  .t-day {
+    font-weight: normal;
+    color: var(--muted);
   }
   .t-row {
     display: flex;

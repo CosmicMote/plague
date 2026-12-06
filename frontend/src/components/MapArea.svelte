@@ -4,6 +4,7 @@
   import { sim } from "../lib/stores/sim.svelte";
   import { ui } from "../lib/stores/ui.svelte";
   import MapView from "./MapView.svelte";
+  import TimelineBar from "./TimelineBar.svelte";
 
   const SPLIT_MIN_WIDTH = 1000; // px of map area; below this two maps get too small
 
@@ -31,22 +32,31 @@
   {@render layoutButton()}
 {/snippet}
 
-<div class="area" bind:clientWidth={width}>
-  {#if !sim.b}
-    <MapView />
-  {:else if split}
-    <div class="split">
-      <div class="pane"><MapView id="a" show="a" title={labelA} toolbar={layoutButton} /></div>
-      <div class="pane"><MapView id="b" show="b" title={labelB} controls={false} legend={false} /></div>
-    </div>
-  {:else}
-    <MapView id="single" show={ui.mapShow} title={singleTitle} toolbar={singleToolbar} />
-  {/if}
+<div class="area">
+  <div class="maps" bind:clientWidth={width}>
+    {#if !sim.b}
+      <MapView />
+    {:else if split}
+      <div class="split">
+        <div class="pane"><MapView id="a" show="a" title={labelA} toolbar={layoutButton} /></div>
+        <div class="pane"><MapView id="b" show="b" title={labelB} controls={false} legend={false} /></div>
+      </div>
+    {:else}
+      <MapView id="single" show={ui.mapShow} title={singleTitle} toolbar={singleToolbar} />
+    {/if}
+  </div>
+  {#if sim.simId}<TimelineBar />{/if}
 </div>
 
 <style>
   .area {
     height: 100%;
+    display: flex;
+    flex-direction: column;
+  }
+  .maps {
+    flex: 1;
+    min-height: 0;
     position: relative;
   }
   .split {

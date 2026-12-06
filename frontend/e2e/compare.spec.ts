@@ -52,6 +52,15 @@ test("branch a run, change one side, compare, and end the comparison", async ({ 
   await page.getByRole("combobox", { name: /^Ages/ }).selectOption({ label: "All" });
   await expect(page.getByText("Ages 80+ only")).toHaveCount(0);
 
+  // Timeline: scrubbing fetches the day for both runs (B's history includes the days before it
+  // branched).
+  const dayA = page.waitForResponse((r) => r.url().includes("/api/sim/map?day=10&run=a") && r.ok());
+  const dayB = page.waitForResponse((r) => r.url().includes("/api/sim/map?day=10&run=b") && r.ok());
+  await page.getByLabel("Day shown on the map").fill("10");
+  await Promise.all([dayA, dayB]);
+  await expect(page.getByRole("group", { name: "Map timeline" })).toContainText("Replay · day 10");
+  await page.getByRole("group", { name: "Map timeline" }).getByRole("button", { name: "Live" }).click();
+
   // Map: at this window width the map area shows one map with an A / B / Δ switch.
   await page.getByRole("radio", { name: "Δ" }).click();
   await expect(page.locator(".legend")).toContainText("B better");

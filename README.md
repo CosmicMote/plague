@@ -149,9 +149,14 @@ make data         # tools/data/fetch.py (downloads into data/raw/) + build_bundl
 3. **Transport**: Play/Pause (Space), Step (`.`), speed 0.5–50 days/s (`[` / `]`).
 4. **Map**: choose a metric, linear/log colour scale, auto/fixed range. Hover for county
    details; click a county to chart it, shift-click for its state, click empty space or press
-   Esc for national.
+   Esc for national. The **timeline** under the map shows the map on any earlier day (drag the
+   slider) or replays the run on it (*Replay*, 5–40 days/s); *Live* returns to the latest day.
+   While replaying, the auto colour range is held at the run's peak so days can be compared, and
+   the charts mark the day shown. The run itself keeps going (or stays paused) meanwhile.
 5. **Charts**: active infections, daily flows, hospital load vs capacity, deaths and immunity,
    R_eff (approximate) and public response. Vertical markers show intervention starts/ends.
+   *Breakdown: Age* (national and state scope) splits them by age group, stacked for counts or
+   as per-100k rates within each group, with a table of totals by age.
 6. **Interventions**: start, edit (ends the old record and starts a new one) and end
    interventions at national or state scope, paused or running. They take effect from the next
    step. Vaccination and treatment unlock on their availability days.

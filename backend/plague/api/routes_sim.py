@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Body, Query, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import ValidationError
 
 from plague import export
@@ -109,6 +109,22 @@ async def end_intervention(request: Request, intervention_id: str, run: str = Ru
 @router.get("/series")
 async def series(request: Request, scope: str = Query("national"), run: str = RunParam) -> dict:
     return await _runner(request).series(scope, run)
+
+
+@router.get("/map")
+async def map_at(request: Request, day: int = Query(..., ge=0), run: str = RunParam) -> Response:
+    """County map metrics for a past day (0..current), for replaying the map. Binary, in the same
+    layout as the WebSocket frames: metric-major little-endian float32, MAP_METRICS × counties."""
+    body = await _runner(request).map_at(day, run)
+    # The URL names no run id, so the same URL means different data after a new run.
+    return Response(
+        body, media_type="application/octet-stream", headers={"Cache-Control": "no-store"}
+    )
+
+
+@router.get("/map/peaks")
+async def map_peaks(request: Request, run: str = RunParam) -> dict:
+    return await _runner(request).map_peaks(run)
 
 
 @router.get("/export")
